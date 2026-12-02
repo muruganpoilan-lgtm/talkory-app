@@ -1,0 +1,38 @@
+TALKORY WEBSITE – HOW TO PUT IT LIVE ON talkory.tech
+=====================================================
+
+The website is one folder: site/ (index.html + assets). It is served by the
+same Caddy that already serves download.talkory.tech.
+
+STEP 1 – Upload the folder (PowerShell on your PC)
+--------------------------------------------------
+Unzip talkory-website.zip into Downloads, then run (use the same server
+address you used when you uploaded the APK files):
+
+  scp -r "$HOME\Downloads\talkory-website\site" root@YOUR_VPS_IP:/var/www/talkory/
+
+Result on the VPS: /var/www/talkory/site/index.html
+(Caddy already sees /var/www/talkory as /srv/talkory, so no Docker change.)
+
+STEP 2 – Tell Caddy about talkory.tech (VPS terminal)
+-----------------------------------------------------
+  cd /docker/talkory
+  cp Caddyfile Caddyfile.bak-site
+  printf '\ntalkory.tech {\n\troot * /srv/talkory/site\n\tencode gzip\n\tfile_server\n}\n\nwww.talkory.tech {\n\tredir https://talkory.tech{uri} permanent\n}\n' >> Caddyfile
+  docker exec talkory-caddy-1 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+  docker exec talkory-caddy-1 caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+
+"Valid configuration" must appear before the reload.
+Only if there is an error:  cp Caddyfile.bak-site Caddyfile
+
+STEP 3 – Point the domain to the VPS (Hostinger > Domains > talkory.tech > DNS)
+--------------------------------------------------------------------------------
+  A record   @     ->  same IP as your "download" A record   (replace 2.57.91.91)
+  A record   www   ->  same IP   (or CNAME www -> talkory.tech)
+
+Do NOT touch the MX/email records or the "api" and "download" records.
+Wait 5–30 minutes, then open https://talkory.tech
+
+TO UPDATE THE SITE LATER
+------------------------
+Run the STEP 1 scp command again. No restart needed.
