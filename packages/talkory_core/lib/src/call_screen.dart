@@ -68,10 +68,20 @@ class _CallScreenState extends State<CallScreen> {
       try { await engine.release(); } catch (_) {}
       return;
     }
+    Ringer.instance.inCall = true; // no chat beeps through the media player during the call
+    Ringer.instance.stopRing(); // the incoming ring, if it is still playing
+    // Voice-call audio: "chatroom" keeps the phone in call mode for the whole call, so the phone's own echo
+    // cancellation stays on (no echo, no robotic voice). AI noise suppression removes fans, traffic and hiss.
+    try {
+      await engine.setAudioProfile(profile: AudioProfileType.audioProfileDefault, scenario: AudioScenarioType.audioScenarioChatroom);
+    } catch (_) {}
+    try {
+      await engine.setAINSMode(enabled: true, mode: AudioAinsMode.ainsModeBalanced);
+    } catch (_) {}
     engine.registerEventHandler(RtcEngineEventHandler(
       onUserJoined: (conn, uid, elapsed) {
         if (!mounted) return;
-        Ringer.instance.stopRing();
+        _stopRingback();
         _connectMs ??= DateTime.now().difference(_startedAt).inMilliseconds;
         _grace?.cancel(); // they are back after a blip
         _grace = null;
@@ -116,7 +126,26 @@ class _CallScreenState extends State<CallScreen> {
     );
     // Also watch the call while it is still ringing, so a decline or no-answer closes this screen
     _poll ??= Timer.periodic(const Duration(seconds: 3), (_) => _checkStatus());
-    if (!_connected && !_leaving) Ringer.instance.startRing(); // ringback tone for the caller
+    if (!_connected && !_leaving) _startRingback(); // ringback tone for the caller
+  }
+
+  // The caller hears the ringback through Agora (heard only on this phone), not the media player,
+  // so the phone never leaves call mode.
+  bool _ringback = false;
+  Future<void> _startRingback() async {
+    final path = await Ringer.instance.ringbackFile();
+    final engine = _engine;
+    if (path == null || engine == null || _connected || _leaving) return;
+    try {
+      await engine.startAudioMixing(filePath: path, loopback: true, cycle: -1);
+      _ringback = true;
+    } catch (_) {}
+  }
+
+  Future<void> _stopRingback() async {
+    if (!_ringback) return;
+    _ringback = false;
+    try { await _engine?.stopAudioMixing(); } catch (_) {}
   }
 
   /// The other side's audio went quiet. Hold the call open for a short while in case it is only a blip.
@@ -203,6 +232,8 @@ class _CallScreenState extends State<CallScreen> {
     if (_leaving) return;
     _leaving = true;
     Ringer.instance.stopRing();
+    Ringer.instance.inCall = false;
+    await _stopRingback();
     _timer?.cancel();
     _poll?.cancel();
     _grace?.cancel();
@@ -230,6 +261,7 @@ class _CallScreenState extends State<CallScreen> {
   @override
   void dispose() {
     Ringer.instance.stopRing();
+    Ringer.instance.inCall = false;
     _timer?.cancel();
     _poll?.cancel();
     _grace?.cancel();

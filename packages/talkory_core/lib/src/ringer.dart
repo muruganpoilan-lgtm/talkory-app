@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
@@ -13,6 +14,11 @@ class Ringer {
   Uint8List? _ringWav, _pingWav;
 
   static const _rate = 22050;
+
+  /// True while a call is on screen. No beeps then: playing any sound through the media player during a call
+  /// switches Android out of "call mode", which turns off echo cancellation (echo and robotic voice).
+  bool inCall = false;
+  String? _ringbackPath;
 
   Uint8List _wav(List<double> samples) {
     final data = ByteData(44 + samples.length * 2);
@@ -75,8 +81,23 @@ class Ringer {
     } catch (_) {}
   }
 
+  /// The ringback tone as a file, so the call screen can play it through Agora itself
+  /// (Agora keeps the phone in call mode; the media player would not).
+  Future<String?> ringbackFile() async {
+    try {
+      if (_ringbackPath != null && File(_ringbackPath!).existsSync()) return _ringbackPath;
+      _ringWav ??= _wav(_tone([(440, 0.4), (0, 0.2), (440, 0.4), (0, 1.6)]));
+      final f = File('${Directory.systemTemp.path}/talkory_ringback.wav');
+      await f.writeAsBytes(_ringWav!, flush: true);
+      return _ringbackPath = f.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// One short beep for a new chat message.
   Future<void> message() async {
+    if (inCall) return;
     try {
       _pingWav ??= _wav(_tone([(880, 0.12), (0, 0.04), (1175, 0.16)]));
       await _ping.setReleaseMode(ReleaseMode.release);
