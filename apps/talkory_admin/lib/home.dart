@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:talkory_core/talkory_core.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -23,10 +24,11 @@ class _Act {
 }
 
 class _Spec {
-  _Spec(this.title, this.url, this.head, this.sub, this.acts);
+  _Spec(this.title, this.url, this.head, this.sub, this.acts, {this.searchable = false});
   final String title, url;
   final String Function(Map r) head, sub;
   final List<_Act> Function(Map r) acts;
+  final bool searchable; // shows a search box above the list (long lists like phone numbers)
 }
 
 Future<bool> _confirm(BuildContext c, String msg) async =>
@@ -544,6 +546,30 @@ List<_Spec> _specs() {
             '${r['paid_at'] != null ? 'Paid ${r['reward_coins']} coins' : 'Waiting for their first recharge'} · ${_when(r['created_at'])}', (r) => []),
     _Spec('Missed charges', '/admin/missed-fines', (r) => '${r['display_name']}  ${_rs(-(r['amount'] as num))}',
         (r) => '${r['missed']} calls missed that day · ${r['phone'] ?? ''} · ${_when(r['created_at'])}', (r) => []),
+    _Spec('User phones', '/admin/phones?role=user', (r) => '${r['display_name']}', _phoneLine, _phoneActs, searchable: true),
+    _Spec('Host phones', '/admin/phones?role=partner', (r) => '${r['display_name']}', _phoneLine, _phoneActs, searchable: true),
+  ];
+}
+
+/// One line under a name in the phone lists: number, when they joined, and whether they are blocked.
+String _phoneLine(Map r) =>
+    '${r['phone'] ?? ''} · joined ${_when(r['created_at'])}${r['is_blocked'] == true ? ' · Blocked' : ''}';
+
+/// Call or copy a number from the phone lists. Neither changes anything, so the list is not reloaded.
+List<_Act> _phoneActs(Map r) {
+  final phone = '${r['phone'] ?? ''}';
+  if (phone.isEmpty) return [];
+  return [
+    _Act('Call', (c, api, r) async {
+      final ok = await launchUrl(Uri(scheme: 'tel', path: phone));
+      if (!ok && c.mounted) _toast(c, 'Could not open the phone app');
+      return false;
+    }),
+    _Act('Copy number', (c, api, r) async {
+      await Clipboard.setData(ClipboardData(text: phone));
+      if (c.mounted) _toast(c, 'Copied $phone');
+      return false;
+    }),
   ];
 }
 
@@ -556,6 +582,7 @@ const _groups = <String, List<String>>{
   'Talk': ['Support', 'Video', 'Meetings'],
   'App health': ['Call quality', 'App crashes'],
   'Money': ['Earnings', 'Payouts', 'Invoices', 'Receipts', 'Refer and earn', 'Missed charges'],
+  'Phone numbers': ['User phones', 'Host phones'],
   'Team': ['Admins'],
 };
 
@@ -580,6 +607,7 @@ const _icons = <String, IconData>{
   'Call quality': Icons.network_check, 'App crashes': Icons.bug_report_outlined,
   'Earnings': Icons.payments_outlined, 'Payouts': Icons.send_outlined, 'Invoices': Icons.receipt_long_outlined,
   'Receipts': Icons.receipt_outlined, 'Refer and earn': Icons.people_outline, 'Missed charges': Icons.phone_missed_outlined,
+  'User phones': Icons.contact_phone_outlined, 'Host phones': Icons.support_agent,
   'Admins': Icons.admin_panel_settings_outlined,
 };
 
@@ -592,7 +620,7 @@ class AdminHome extends StatefulWidget {
 }
 
 /// Tabs only the owner sees (money and the list of admins).
-const _ownerTabs = {'Earnings', 'Payouts', 'Invoices', 'Receipts', 'Admins'};
+const _ownerTabs = {'Earnings', 'Payouts', 'Invoices', 'Receipts', 'Admins', 'User phones', 'Host phones'}; // phone lists: same as the web panel
 
 Future<bool> _addAdmin(BuildContext c, Api api) async {
   final phone = await _ask(c, 'Phone number of the new admin, with country code', '+91');
@@ -860,6 +888,7 @@ class _TabList extends StatefulWidget {
 class _TabListState extends State<_TabList> {
   List? _rows;
   String? _error;
+  String _q = '';
 
   @override
   void initState() {
@@ -881,10 +910,17 @@ class _TabListState extends State<_TabList> {
   @override
   Widget build(BuildContext context) {
     if (_error != null) return Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(_error!, style: const TextStyle(color: Colors.red))));
-    final rows = _rows;
-    if (rows == null) return const Center(child: CircularProgressIndicator());
-    if (rows.isEmpty) return const Center(child: Text('Nothing here right now'));
-    return RefreshIndicator(
+    final all = _rows;
+    if (all == null) return const Center(child: CircularProgressIndicator());
+    if (all.isEmpty) return const Center(child: Text('Nothing here right now'));
+    final q = _q.trim().toLowerCase();
+    final rows = q.isEmpty
+        ? all
+        : all.where((x) {
+            final r = x as Map;
+            return '${widget.spec.head(r)} ${widget.spec.sub(r)}'.toLowerCase().contains(q);
+          }).toList();
+    final list = RefreshIndicator(
       onRefresh: _load,
       child: ListView.builder(
         padding: const EdgeInsets.all(12),
@@ -919,6 +955,23 @@ class _TabListState extends State<_TabList> {
         },
       ),
     );
+    if (!widget.spec.searchable) return list;
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        child: TextField(
+          decoration: InputDecoration(
+            hintText: 'Search name or number',
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.search),
+            helperText: q.isEmpty ? '${all.length} in total' : '${rows.length} of ${all.length}',
+          ),
+          keyboardType: TextInputType.text,
+          onChanged: (v) => setState(() => _q = v),
+        ),
+      ),
+      Expanded(child: rows.isEmpty ? const Center(child: Text('No match')) : list),
+    ]);
   }
 }
 
