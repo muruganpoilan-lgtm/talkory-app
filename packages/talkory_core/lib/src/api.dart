@@ -413,6 +413,17 @@ class Api {
   Future<Map<String, dynamic>> sendMessage(String otherId, String body) async =>
       Map<String, dynamic>.from(await _send('POST', '/chat/$otherId', {'body': body}));
 
+  // Voice message: M4A (AAC) recording as base64, up to 30 seconds. Same price as a text message.
+  Future<Map<String, dynamic>> sendVoice(String otherId, String audioBase64, int seconds) async =>
+      Map<String, dynamic>.from(await _send('POST', '/chat/$otherId/voice', {'audioBase64': audioBase64, 'seconds': seconds}));
+  Future<List<int>> voiceBytes(String otherId, int messageId) async {
+    final res = await http.get(Uri.parse('$baseUrl/chat/$otherId/voice/$messageId'), headers: {if (token != null) 'Authorization': 'Bearer $token'});
+    if (res.statusCode >= 400) throw ApiException(res.statusCode, 'Voice message not found');
+    return res.bodyBytes;
+  }
+  // Ticks on my messages: ids up to deliveredUpTo have reached them, up to readUpTo they have read.
+  Future<Map<String, dynamic>> chatTicks(String otherId) async =>
+      Map<String, dynamic>.from(await _send('GET', '/chat/$otherId/ticks') as Map);
   Future<void> reportChat(String otherId, String reason) => _send('POST', '/chat/$otherId/report', {'reason': reason});
   Future<void> blockChat(String otherId, {String? reason}) => _send('POST', '/chat/$otherId/block', {'reason': reason});
 

@@ -18,6 +18,7 @@ async function deleteAccount(id, { force = false } = {}) {
   const client = await pool.connect();
   let files = [];
   let avatarFiles = [];
+  let voiceFiles = [];
   try {
     await client.query('BEGIN');
     const acc = (await client.query('SELECT role, deleted_at FROM accounts WHERE id=$1 FOR UPDATE', [id])).rows[0];
@@ -52,7 +53,8 @@ async function deleteAccount(id, { force = false } = {}) {
     files = (await client.query('DELETE FROM kyc_documents WHERE account_id=$1 RETURNING file_name', [id])).rows.map((r) => r.file_name);
     await client.query("DELETE FROM host_files WHERE account_id=$1 AND kind <> 'agreement'", [id]); // database copies of verification and profile photos (the signed agreement is kept as a legal record)
     await client.query('DELETE FROM devices WHERE account_id=$1', [id]);
-    await client.query('DELETE FROM messages WHERE user_id=$1 OR partner_id=$1', [id]);
+    voiceFiles = (await client.query(
+      'DELETE FROM messages WHERE user_id=$1 OR partner_id=$1 RETURNING audio_file', [id])).rows.map((r) => r.audio_file).filter(Boolean);
     await client.query('DELETE FROM support_tickets WHERE account_id=$1', [id]);
     await client.query('UPDATE ratings SET comment=NULL WHERE user_id=$1', [id]);
     await client.query('COMMIT');
@@ -63,6 +65,7 @@ async function deleteAccount(id, { force = false } = {}) {
     client.release();
   }
   await Promise.all(files.map((f) => fs.unlink(path.join(KYC_DIR, path.basename(f))).catch(() => {})));
+  await Promise.all(voiceFiles.map((f) => fs.unlink(path.join(require('./chat').VOICE_DIR, path.basename(f))).catch(() => {})));
   await Promise.all(avatarFiles.filter(([, f]) => f).map(([dir, f]) => fs.unlink(path.join(dir, path.basename(f))).catch(() => {})));
   await redis.srem('partners:online', id);
   await redis.sadd('blocked', id); // any login token still in circulation stops working immediately

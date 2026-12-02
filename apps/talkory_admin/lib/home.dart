@@ -162,6 +162,47 @@ Future<void> _showText(BuildContext c, Api api, String path) async {
   }
 }
 
+/// Voice messages between the two people in a reported chat, newest first, each with a Play button.
+/// The chat word filter can't hear voice, so admins check them here.
+Future<void> _voiceMessages(BuildContext c, Api api, String a, String b) async {
+  List rows;
+  try {
+    rows = await api.adminGet('/admin/chat-voice?a=$a&b=$b') as List;
+  } catch (_) {
+    if (c.mounted) _toast(c, 'Could not load voice messages');
+    return;
+  }
+  if (!c.mounted) return;
+  if (rows.isEmpty) return _toast(c, 'No voice messages between these two');
+  await showDialog(
+    context: c,
+    builder: (d) => AlertDialog(
+      title: const Text('Voice messages'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final m in rows.cast<Map>())
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.mic),
+                title: Text('${m['sender']} · ${m['audio_secs']} s'),
+                subtitle: Text(_when(m['created_at'])),
+                trailing: IconButton(
+                  icon: const Icon(Icons.play_arrow),
+                  tooltip: 'Play',
+                  onPressed: () => _playAudio(d, api, '/admin/chat-voice/${m['id']}/audio'),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Close'))],
+    ),
+  );
+}
+
 Future<void> _playAudio(BuildContext c, Api api, String path) async {
   final player = AudioPlayer();
   try {
@@ -171,7 +212,7 @@ Future<void> _playAudio(BuildContext c, Api api, String path) async {
     await showDialog(
       context: c,
       builder: (d) => AlertDialog(
-        title: const Text('Playing voice intro'),
+        title: const Text('Playing'),
         actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Close'))],
       ),
     );
@@ -469,6 +510,11 @@ List<_Spec> _specs() {
         ]),
     _Spec('Reports', '/admin/reports', (r) => '${r['reported']} (${r['reported_role']}${r['is_blocked'] == true ? ', blocked' : ''})',
         (r) => '${r['reason']}\nby ${r['reporter']} · ${r['total_reports']} reports · ${_when(r['created_at'])}', (r) => [
+          if (r['reporter_id'] != null)
+            _Act('Voice messages', (c, api, r) async {
+              await _voiceMessages(c, api, '${r['reporter_id']}', '${r['reported_id']}');
+              return false;
+            }),
           _Act('Dismiss', (c, api, r) => _do(c, () => api.adminPost('/admin/reports/${r['id']}/resolve', {'block': false}))),
           _Act('Block account', (c, api, r) async {
             if (!await _confirm(c, 'Block ${r['reported']}? They can no longer log in.')) return false;

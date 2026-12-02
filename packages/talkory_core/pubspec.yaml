@@ -16,6 +16,7 @@ dependencies:
   agora_rtc_engine: ^6.3.2
   permission_handler: ^11.3.1
   audioplayers: ^6.1.0
+  record: ^6.2.1 # voice messages in chat (the partner app already uses it for intros)
   geolocator: ^13.0.1
   vibration: ^2.0.0
   device_info_plus: ^10.1.0

@@ -29,6 +29,7 @@ app.use('/partner/avatar', express.json({ limit: '3mb' }));
 app.use('/account/avatar', express.json({ limit: '3mb' }));
 app.use('/partner/intro', express.json({ limit: '1.5mb' })); // base64 audio
 app.use('/account/agreement', express.json({ limit: '400kb' })); // signature image
+app.use(/^\/chat\/[^/]+\/voice$/, express.json({ limit: '1mb' })); // base64 voice messages (30 s)
 app.use(express.json());
 app.use('/auth', require('./auth'));
 app.use('/partners', require('./partners'));
@@ -73,6 +74,7 @@ app.use('/admin/admins', require('./owner').router); // owner only: who is an ad
 app.use('/admin', require('./admin'));
 app.use('/panel', express.static(path.join(__dirname, '../admin'))); // admin web panel
 app.use('/chat', require('./chat').router);
+app.use('/admin/chat-voice', require('./chat').admin); // admins play voice messages from a reported chat
 app.use('/gifts', require('./gifts').router);
 app.use('/support-tickets', tickets.router);
 app.use('/devices', require('./devices'));

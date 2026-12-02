@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:record/record.dart';
 import 'agora_warm.dart';
 import 'api.dart';
 import 'block_reasons.dart';
@@ -305,6 +309,12 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _status; // users only: 'online' | 'busy' | 'offline' for this host
   Timer? _infoTimer;
   Map<String, dynamic>? _free; // hosts only: is a free 2-minute call to this user available?
+  // Voice message being recorded (tap the mic, tap send). Up to 30 seconds, same price as a text.
+  static const _voiceMax = 30;
+  final _rec = AudioRecorder();
+  bool _recording = false;
+  int _recSecs = 0;
+  Timer? _recTimer;
 
   int get _lastId => _msgs.isEmpty ? 0 : _msgs.last['id'] as int;
 
@@ -364,6 +374,9 @@ class _ChatScreenState extends State<ChatScreen> {
   void dispose() {
     _timer?.cancel();
     _infoTimer?.cancel();
+    _recTimer?.cancel();
+    if (_recording) _rec.stop().then((p) { if (p != null) File(p).delete().catchError((_) => File(p)); }).catchError((_) => null);
+    _rec.dispose();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -389,7 +402,76 @@ class _ChatScreenState extends State<ChatScreen> {
         if (add.isNotEmpty) _toBottom();
         if (wasLoaded && add.any((m) => m['mine'] != true)) Ringer.instance.message();
       }
+      await _pollTicks();
     } catch (_) {}
+  }
+
+  // Single tick = sent, double grey = reached their phone, double blue = read
+  Future<void> _pollTicks() async {
+    if (!_msgs.any((m) => m['mine'] == true && m['tick'] != 'read')) return;
+    final t = await widget.api.chatTicks(widget.otherId);
+    if (!mounted) return;
+    final delivered = (t['deliveredUpTo'] as num?)?.toInt() ?? 0, read = (t['readUpTo'] as num?)?.toInt() ?? 0;
+    var changed = false;
+    for (final m in _msgs) {
+      if (m['mine'] != true) continue;
+      final id = m['id'] as int;
+      final tick = id <= read ? 'read' : id <= delivered ? 'delivered' : (m['tick'] ?? 'sent');
+      if (tick != m['tick']) { m['tick'] = tick; changed = true; }
+    }
+    if (changed) setState(() {});
+  }
+
+  Future<void> _startVoice() async {
+    if (_recording || _sending) return;
+    try {
+      if (!await _rec.hasPermission()) return _toast('Allow microphone access to send voice messages');
+      final path = '${Directory.systemTemp.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await _rec.start(const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000, sampleRate: 44100, numChannels: 1), path: path);
+      HapticFeedback.mediumImpact();
+      setState(() { _recording = true; _recSecs = 0; });
+      _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() => _recSecs++);
+        if (_recSecs >= _voiceMax) _stopVoice(send: true);
+      });
+    } catch (_) {
+      _toast('Could not start recording');
+    }
+  }
+
+  Future<void> _stopVoice({required bool send}) async {
+    if (!_recording) return;
+    _recTimer?.cancel();
+    final secs = _recSecs;
+    String? path;
+    try { path = await _rec.stop(); } catch (_) {}
+    if (!mounted) return;
+    setState(() => _recording = false);
+    if (path == null) return;
+    final file = File(path);
+    if (!send || secs < 1) {
+      if (send) _toast('Hold on a little longer: voice messages need at least 1 second');
+      file.delete().catchError((_) => file);
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      final m = await widget.api.sendVoice(widget.otherId, base64Encode(await file.readAsBytes()), secs);
+      if (!mounted) return;
+      setState(() {
+        if (!_msgs.any((x) => x['id'] == m['id'])) _msgs.add(m);
+        if (m['balance'] != null) _balance = m['balance'] as int;
+      });
+      _toBottom();
+    } on ApiException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('Network error. Try again.');
+    } finally {
+      file.delete().catchError((_) => file);
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   Future<void> _gift() async {
@@ -572,6 +654,12 @@ class _ChatScreenState extends State<ChatScreen> {
                             onTap: widget.isUser ? () => startUserCall(context, widget.api, widget.otherId, widget.otherName, onAddCoins: widget.onAddCoins) : null,
                           );
                         }
+                        final fg = mine ? scheme.onPrimary : scheme.onSurface;
+                        final meta = Row(mainAxisSize: MainAxisSize.min, children: [
+                          if (DateTime.tryParse((m['created_at'] as String?) ?? '') case final t?)
+                            Text(_clock(t.toLocal()), style: TextStyle(fontSize: 11, color: fg.withOpacity(0.65))),
+                          if (mine) ...[const SizedBox(width: 3), MessageTicks(tick: m['tick'] as String?, color: fg)],
+                        ]);
                         return Align(
                           alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                           child: Container(
@@ -582,17 +670,25 @@ class _ChatScreenState extends State<ChatScreen> {
                               color: mine ? scheme.primary : scheme.surfaceContainerHighest,
                               borderRadius: BorderRadius.circular(16),
                             ),
-                            child: Wrap(
-                              alignment: WrapAlignment.end,
-                              crossAxisAlignment: WrapCrossAlignment.end,
-                              spacing: 8,
-                              children: [
-                                Text(m['body'] as String, style: TextStyle(color: mine ? scheme.onPrimary : scheme.onSurface)),
-                                if (DateTime.tryParse((m['created_at'] as String?) ?? '') case final t?)
-                                  Text(_clock(t.toLocal()),
-                                      style: TextStyle(fontSize: 11, color: (mine ? scheme.onPrimary : scheme.onSurface).withOpacity(0.65))),
-                              ],
-                            ),
+                            child: m['kind'] == 'voice'
+                                ? Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
+                                    VoiceBubble(
+                                      key: ValueKey('voice-${m['id']}'),
+                                      load: () => widget.api.voiceBytes(widget.otherId, m['id'] as int),
+                                      seconds: (m['audio_secs'] as num?)?.toInt() ?? 0,
+                                      color: fg,
+                                    ),
+                                    meta,
+                                  ])
+                                : Wrap(
+                                    alignment: WrapAlignment.end,
+                                    crossAxisAlignment: WrapCrossAlignment.end,
+                                    spacing: 8,
+                                    children: [
+                                      Text(m['body'] as String, style: TextStyle(color: fg)),
+                                      meta,
+                                    ],
+                                  ),
                           ),
                         );
                       },
@@ -602,7 +698,19 @@ class _ChatScreenState extends State<ChatScreen> {
           top: false,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 6, 8, 8),
-            child: Row(children: [
+            child: _recording
+                ? Row(children: [
+                    IconButton(onPressed: () => _stopVoice(send: false), tooltip: 'Cancel', icon: const Icon(Icons.delete_outline)),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.fiber_manual_record, color: Colors.red, size: 14),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text('Recording  0:${_recSecs.toString().padLeft(2, '0')} / 0:$_voiceMax',
+                          style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+                    ),
+                    IconButton.filled(onPressed: () => _stopVoice(send: true), tooltip: 'Send voice message', icon: const Icon(Icons.send)),
+                  ])
+                : Row(children: [
               Expanded(
                 child: TextField(
                   controller: _input,
@@ -620,7 +728,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
               const SizedBox(width: 4),
-              IconButton.filled(onPressed: _sending ? null : _send, icon: const Icon(Icons.send)),
+              // Empty box: the button records a voice message. Typed text: it sends the text.
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _input,
+                builder: (_, v, __) => v.text.trim().isEmpty
+                    ? IconButton.filled(onPressed: _sending ? null : _startVoice, tooltip: 'Record a voice message (up to 30 s)', icon: const Icon(Icons.mic))
+                    : IconButton.filled(onPressed: _sending ? null : _send, tooltip: 'Send', icon: const Icon(Icons.send)),
+              ),
             ]),
           ),
         ),
@@ -776,4 +890,112 @@ class BestFriendBadge extends StatelessWidget {
         decoration: BoxDecoration(color: const Color(0xFFFFF1CC), borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFFE0A800))),
         child: const Text('❤ Best Friend', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF8A5A00))),
       );
+}
+
+
+/// Ticks on my own messages: one grey tick = sent, two grey = reached their phone, two blue = read.
+class MessageTicks extends StatelessWidget {
+  const MessageTicks({super.key, required this.tick, required this.color});
+  final String? tick;
+  final Color color;
+  @override
+  Widget build(BuildContext context) {
+    final t = tick ?? 'sent';
+    return Icon(
+      t == 'sent' ? Icons.done : Icons.done_all,
+      size: 15,
+      color: t == 'read' ? const Color(0xFF4FC3F7) : color.withOpacity(0.7),
+      semanticLabel: t == 'read' ? 'Read' : t == 'delivered' ? 'Delivered' : 'Sent',
+    );
+  }
+}
+
+/// A voice message: play / pause, a progress bar and the length. The audio is fetched on the first tap.
+class VoiceBubble extends StatefulWidget {
+  const VoiceBubble({super.key, required this.load, required this.seconds, required this.color});
+  final Future<List<int>> Function() load;
+  final int seconds;
+  final Color color;
+  @override
+  State<VoiceBubble> createState() => _VoiceBubbleState();
+}
+
+class _VoiceBubbleState extends State<VoiceBubble> {
+  final _player = AudioPlayer();
+  Uint8List? _bytes;
+  bool _loading = false, _playing = false;
+  Duration _pos = Duration.zero;
+  final _subs = <StreamSubscription>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _subs.add(_player.onPositionChanged.listen((p) { if (mounted) setState(() => _pos = p); }));
+    _subs.add(_player.onPlayerComplete.listen((_) { if (mounted) setState(() { _playing = false; _pos = Duration.zero; }); }));
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subs) { s.cancel(); }
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _toggle() async {
+    if (_playing) {
+      await _player.pause();
+      if (mounted) setState(() => _playing = false);
+      return;
+    }
+    try {
+      if (_bytes == null) {
+        setState(() => _loading = true);
+        _bytes = Uint8List.fromList(await widget.load());
+      }
+      if (_pos > Duration.zero) {
+        await _player.resume();
+      } else {
+        await _player.play(BytesSource(_bytes!));
+      }
+      if (mounted) setState(() { _playing = true; _loading = false; });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _loading = false);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not play this voice message')));
+      }
+    }
+  }
+
+  String _fmt(int s) => '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.seconds <= 0 ? 1 : widget.seconds;
+    final shown = _playing || _pos > Duration.zero ? _pos.inSeconds : widget.seconds;
+    return SizedBox(
+      width: 210,
+      child: Row(children: [
+        IconButton(
+          onPressed: _loading ? null : _toggle,
+          tooltip: _playing ? 'Pause' : 'Play voice message',
+          icon: _loading
+              ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: widget.color))
+              : Icon(_playing ? Icons.pause : Icons.play_arrow, color: widget.color),
+        ),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: (_pos.inMilliseconds / (total * 1000)).clamp(0.0, 1.0),
+              minHeight: 4,
+              color: widget.color,
+              backgroundColor: widget.color.withOpacity(0.25),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(_fmt(shown), style: TextStyle(fontSize: 12, color: widget.color, fontFeatures: const [FontFeature.tabularFigures()])),
+      ]),
+    );
+  }
 }

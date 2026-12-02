@@ -1,9 +1,30 @@
 const router = require('express').Router();
+const express = require('express');
+const fs = require('fs/promises');
+const path = require('path');
+const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const { pool, requireAuth } = require('./db');
 const push = require('./push');
 const { redis } = require('./db');
 const wordfilter = require('./wordfilter');
+const { AVATAR_DIR } = require('./avatars');
+
+// Voice messages: private files, only the two people in the chat (and admins, after a report) can play them.
+const VOICE_DIR = path.join(AVATAR_DIR, 'chat-voice');
+const VOICE_MAX_SECONDS = Number(process.env.CHAT_VOICE_MAX_SECONDS || 30);
+const VOICE_MAX_BYTES = 600 * 1024; // 30 s of 64 kbit/s AAC is about 240 KB
+const isM4a = (b) => b.length > 12 && b.toString('ascii', 4, 8) === 'ftyp'; // MP4/M4A container
+// Length of an M4A from its 'mvhd' box, in seconds (null if it can't be read)
+function m4aSeconds(b) {
+  const i = b.indexOf('mvhd');
+  if (i < 0 || i + 32 > b.length) return null;
+  const v = b[i + 4];
+  const scale = v === 1 ? b.readUInt32BE(i + 24) : b.readUInt32BE(i + 16);
+  const dur = v === 1 ? Number(b.readBigUInt64BE(i + 28)) : b.readUInt32BE(i + 20);
+  return scale ? dur / scale : null;
+}
+const voiceLabel = (secs) => `🎤 Voice message (${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')})`;
 
 // Illegal / abusive words: the message is not sent. 3 strikes within 7 days and a user is blocked automatically.
 const STRIKES_TO_BLOCK = Number(process.env.CHAT_STRIKES_TO_BLOCK || 3);
@@ -33,8 +54,20 @@ async function isBlocked(a, b) {
     'SELECT 1 FROM blocks WHERE (blocker_id=$1 AND blocked_id=$2) OR (blocker_id=$2 AND blocked_id=$1)', [a, b])).rowCount > 0;
 }
 
+// Delivered tick: anything sent to me that my app has now fetched
+async function markDelivered(req, otherId) {
+  const mine = req.auth.role === 'user' ? 'user_id' : 'partner_id';
+  const other = req.auth.role === 'user' ? 'partner_id' : 'user_id';
+  if (otherId) {
+    await pool.query(`UPDATE messages SET delivered_at=now() WHERE ${mine}=$1 AND ${other}=$2 AND sender_id<>$1 AND delivered_at IS NULL`, [req.auth.id, otherId]);
+  } else {
+    await pool.query(`UPDATE messages SET delivered_at=now() WHERE ${mine}=$1 AND sender_id<>$1 AND delivered_at IS NULL`, [req.auth.id]);
+  }
+}
+
 // Inbox: one row per conversation, newest first
 router.get('/threads', requireAuth(['user', 'partner']), async (req, res) => {
+  await markDelivered(req).catch(() => {});
   const mine = req.auth.role === 'user' ? 'user_id' : 'partner_id';
   const other = req.auth.role === 'user' ? 'partner_id' : 'user_id';
   const { rows } = await pool.query(
@@ -64,6 +97,7 @@ router.get('/threads', requireAuth(['user', 'partner']), async (req, res) => {
 });
 
 router.get('/unread', requireAuth(['user', 'partner']), async (req, res) => {
+  await markDelivered(req).catch(() => {}); // the home screen polls this, so a message counts as delivered once their app is open
   const mine = req.auth.role === 'user' ? 'user_id' : 'partner_id';
   const r = await pool.query(`SELECT COUNT(*)::int AS n FROM messages WHERE ${mine}=$1 AND sender_id<>$1 AND read_at IS NULL`, [req.auth.id]);
   res.json({ unread: r.rows[0].n });
@@ -89,11 +123,38 @@ router.get('/:otherId/messages', requireAuth(['user', 'partner']), async (req, r
   const { userId, partnerId } = sides(req, req.params.otherId);
   const after = parseInt(req.query.after, 10) || 0;
   await pool.query(
-    'UPDATE messages SET read_at=now() WHERE user_id=$1 AND partner_id=$2 AND sender_id<>$3 AND read_at IS NULL', [userId, partnerId, req.auth.id]);
+    `UPDATE messages SET read_at=now(), delivered_at=COALESCE(delivered_at, now())
+      WHERE user_id=$1 AND partner_id=$2 AND sender_id<>$3 AND read_at IS NULL`, [userId, partnerId, req.auth.id]);
   const { rows } = await pool.query(
-    `SELECT id, body, created_at, gift_key, (sender_id = $3) AS mine FROM messages
+    `SELECT id, body, created_at, gift_key, kind, audio_secs, (sender_id = $3) AS mine,
+            CASE WHEN sender_id = $3 THEN (CASE WHEN read_at IS NOT NULL THEN 'read' WHEN delivered_at IS NOT NULL THEN 'delivered' ELSE 'sent' END) END AS tick
+       FROM messages
       WHERE user_id=$1 AND partner_id=$2 AND id > $4 ORDER BY id DESC LIMIT 100`, [userId, partnerId, req.auth.id, after]);
   res.json(rows.reverse());
+});
+
+// Ticks on my own messages: the newest of my messages they have received and read. The app polls this with the
+// messages, so ticks on bubbles already on screen turn into double / blue ticks without reloading the thread.
+router.get('/:otherId/ticks', requireAuth(['user', 'partner']), async (req, res) => {
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.otherId)) return res.status(404).json({ error: 'not found' });
+  const { userId, partnerId } = sides(req, req.params.otherId);
+  const r = (await pool.query(
+    `SELECT COALESCE(MAX(id) FILTER (WHERE delivered_at IS NOT NULL), 0)::bigint AS delivered,
+            COALESCE(MAX(id) FILTER (WHERE read_at IS NOT NULL), 0)::bigint AS read
+       FROM messages WHERE user_id=$1 AND partner_id=$2 AND sender_id=$3`, [userId, partnerId, req.auth.id])).rows[0];
+  res.json({ deliveredUpTo: Number(r.delivered), readUpTo: Number(r.read) });
+});
+
+// Play a voice message: only the two people in this chat
+router.get('/:otherId/voice/:id', requireAuth(['user', 'partner']), async (req, res) => {
+  const { userId, partnerId } = sides(req, req.params.otherId);
+  const row = (await pool.query(
+    `SELECT audio_file FROM messages WHERE id=$1 AND user_id=$2 AND partner_id=$3 AND kind='voice'`,
+    [parseInt(req.params.id, 10) || 0, userId, partnerId])).rows[0];
+  if (!row?.audio_file) return res.status(404).json({ error: 'Voice message not found' });
+  res.sendFile(path.join(VOICE_DIR, path.basename(row.audio_file)),
+    { headers: { 'Content-Type': 'audio/mp4', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } },
+    (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'Voice message not found' }); });
 });
 
 router.post('/:otherId', requireAuth(['user', 'partner']), sendLimit, async (req, res) => {
@@ -125,20 +186,51 @@ router.post('/:otherId', requireAuth(['user', 'partner']), sendLimit, async (req
     return res.status(400).json({ error: `This message is not allowed (illegal or abusive words, or phone numbers and contact details). Warning ${Math.min(strikes, STRIKES_TO_BLOCK)} of ${STRIKES_TO_BLOCK}: repeated warnings block your account.` });
   }
 
+  return deliver(req, res, { body });
+});
+
+// A voice message of up to 30 seconds (M4A/AAC, sent as base64). Costs the same as a text message.
+// The word filter can't hear it, so it is kept for admins to play if either person reports the chat.
+router.post('/:otherId/voice', requireAuth(['user', 'partner']), sendLimit, express.json({ limit: '1mb' }), async (req, res) => {
+  const b64 = req.body.audioBase64;
+  if (typeof b64 !== 'string' || b64.length > VOICE_MAX_BYTES * 1.4) return res.status(400).json({ error: `Voice messages can be up to ${VOICE_MAX_SECONDS} seconds` });
+  const buf = Buffer.from(b64, 'base64');
+  if (buf.length < 800 || buf.length > VOICE_MAX_BYTES || !isM4a(buf)) return res.status(400).json({ error: 'Please record the voice message again' });
+  const real = m4aSeconds(buf);
+  const secs = Math.round(real ?? Number(req.body.seconds) ?? 0);
+  if (!(secs >= 1)) return res.status(400).json({ error: 'That voice message is too short' });
+  if (secs > VOICE_MAX_SECONDS + 1) return res.status(400).json({ error: `Voice messages can be up to ${VOICE_MAX_SECONDS} seconds` });
+  const seconds = Math.min(secs, VOICE_MAX_SECONDS);
+
+  await fs.mkdir(VOICE_DIR, { recursive: true });
+  const file = `${crypto.randomUUID()}.m4a`;
+  await fs.writeFile(path.join(VOICE_DIR, file), buf, { mode: 0o600 });
+  try {
+    const sent = await deliver(req, res, { body: voiceLabel(seconds), kind: 'voice', audioFile: file, audioSecs: seconds });
+    if (!sent) await fs.unlink(path.join(VOICE_DIR, file)).catch(() => {});
+  } catch (e) {
+    await fs.unlink(path.join(VOICE_DIR, file)).catch(() => {});
+    throw e;
+  }
+});
+
+// Checks who the message is for, takes the coins and saves it. Returns true if it was sent.
+async function deliver(req, res, { body, kind = null, audioFile = null, audioSecs = null }) {
   const { userId, partnerId } = sides(req, req.params.otherId);
   const target = (await pool.query(
     `SELECT a.id, a.role, a.is_blocked, a.display_name, p.kyc FROM accounts a LEFT JOIN partner_profiles p ON p.account_id=a.id WHERE a.id=$1`,
     [req.params.otherId])).rows[0];
   const wantedRole = req.auth.role === 'user' ? 'partner' : 'user';
-  if (!target || target.role !== wantedRole || target.is_blocked) return res.status(404).json({ error: 'Not found' });
-  if (await isBlocked(req.auth.id, target.id)) return res.status(403).json({ error: 'You cannot message this person' });
+  if (!target || target.role !== wantedRole || target.is_blocked) { res.status(404).json({ error: 'Not found' }); return false; }
+  if (await isBlocked(req.auth.id, target.id)) { res.status(403).json({ error: 'You cannot message this person' }); return false; }
 
   if (req.auth.role === 'partner') {
     // hosts can reply to users who wrote to them, but not start conversations
     const started = await pool.query('SELECT 1 FROM messages WHERE user_id=$1 AND partner_id=$2 AND sender_id=$1 LIMIT 1', [userId, partnerId]);
-    if (!started.rowCount) return res.status(403).json({ error: 'You can reply once this user messages you' });
+    if (!started.rowCount) { res.status(403).json({ error: 'You can reply once this user messages you' }); return false; }
   } else if (target.kyc !== 'approved') {
-    return res.status(404).json({ error: 'Not found' });
+    res.status(404).json({ error: 'Not found' });
+    return false;
   }
 
   const client = await pool.connect();
@@ -146,11 +238,12 @@ router.post('/:otherId', requireAuth(['user', 'partner']), sendLimit, async (req
   try {
     await client.query('BEGIN');
     msg = (await client.query(
-      'INSERT INTO messages (user_id, partner_id, sender_id, body) VALUES ($1,$2,$3,$4) RETURNING id, body, created_at',
-      [userId, partnerId, req.auth.id, body])).rows[0];
+      `INSERT INTO messages (user_id, partner_id, sender_id, body, kind, audio_file, audio_secs) VALUES ($1,$2,$3,$4,$5,$6,$7)
+       RETURNING id, body, created_at, kind, audio_secs`,
+      [userId, partnerId, req.auth.id, body, kind, audioFile, audioSecs])).rows[0];
     if (req.auth.role === 'user') {
       const debit = await client.query('UPDATE wallets SET balance = balance - $1, updated_at = now() WHERE account_id=$2 AND balance >= $1', [MESSAGE_COST, req.auth.id]);
-      if (!debit.rowCount) { await client.query('ROLLBACK'); return res.status(402).json({ error: 'Not enough coins. Add coins to keep chatting.' }); }
+      if (!debit.rowCount) { await client.query('ROLLBACK'); res.status(402).json({ error: 'Not enough coins. Add coins to keep chatting.' }); return false; }
       const share = Math.min(HOST_EARN, MESSAGE_COST);
       await client.query(`INSERT INTO ledger (account_id, type, amount, ref, idem_key) VALUES ($1,'chat_debit',$2,$3,$4)`,
         [req.auth.id, -MESSAGE_COST, `msg:${msg.id}`, `chat:${msg.id}:debit`]);
@@ -169,8 +262,9 @@ router.post('/:otherId', requireAuth(['user', 'partner']), sendLimit, async (req
   const senderName = req.auth.role === 'user' ? (await pool.query('SELECT display_name FROM accounts WHERE id=$1', [req.auth.id])).rows[0].display_name : target.display_name;
   push.notifyMessage(target.id, req.auth.role === 'user' ? senderName : (await pool.query('SELECT display_name FROM accounts WHERE id=$1', [req.auth.id])).rows[0].display_name).catch(() => {});
   const balance = req.auth.role === 'user' ? Number((await pool.query('SELECT balance FROM wallets WHERE account_id=$1', [req.auth.id])).rows[0].balance) : null;
-  res.json({ id: msg.id, body: msg.body, created_at: msg.created_at, mine: true, balance });
-});
+  res.json({ id: msg.id, body: msg.body, created_at: msg.created_at, kind: msg.kind, audio_secs: msg.audio_secs, mine: true, tick: 'sent', balance });
+  return true;
+}
 
 // Report a conversation (messages stay available to admins) and optionally block
 router.post('/:otherId/report', requireAuth(['user', 'partner']), async (req, res) => {
@@ -191,4 +285,25 @@ router.post('/:otherId/block', requireAuth(['user', 'partner']), async (req, res
   res.json({ ok: true });
 });
 
-module.exports = { router, MESSAGE_COST };
+// ---- admin (mounted at /admin/chat-voice): voice messages between two people, to check a report
+const admin = express.Router();
+admin.use(requireAuth(['admin']));
+admin.get('/', async (req, res) => {
+  const { a, b } = req.query;
+  if (![a, b].every((x) => /^[0-9a-f-]{36}$/i.test(String(x || '')))) return res.status(400).json({ error: 'a and b are account ids' });
+  const { rows } = await pool.query(
+    `SELECT m.id, m.audio_secs, m.created_at, s.display_name AS sender
+       FROM messages m JOIN accounts s ON s.id = m.sender_id
+      WHERE m.kind='voice' AND ((m.user_id=$1 AND m.partner_id=$2) OR (m.user_id=$2 AND m.partner_id=$1))
+      ORDER BY m.id DESC LIMIT 50`, [a, b]);
+  res.json(rows);
+});
+admin.get('/:id/audio', async (req, res) => {
+  const row = (await pool.query(`SELECT audio_file FROM messages WHERE id=$1 AND kind='voice'`, [parseInt(req.params.id, 10) || 0])).rows[0];
+  if (!row?.audio_file) return res.status(404).json({ error: 'not found' });
+  res.sendFile(path.join(VOICE_DIR, path.basename(row.audio_file)),
+    { headers: { 'Content-Type': 'audio/mp4', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } },
+    (err) => { if (err && !res.headersSent) res.status(404).json({ error: 'not found' }); });
+});
+
+module.exports = { router, admin, MESSAGE_COST, VOICE_DIR };

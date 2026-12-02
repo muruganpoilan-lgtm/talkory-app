@@ -72,7 +72,7 @@ router.get('/locations', async (req, res) => {
 
 router.get('/reports', async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT r.id, r.reason, r.call_id, r.created_at, r.status, rep.display_name AS reporter,
+    `SELECT r.id, r.reason, r.call_id, r.created_at, r.status, rep.display_name AS reporter, rep.id AS reporter_id,
             rd.display_name AS reported, rd.id AS reported_id, rd.role AS reported_role, rd.is_blocked,
             (SELECT COUNT(*) FROM reports x WHERE x.reported_id=r.reported_id) AS total_reports
        FROM reports r JOIN accounts rep ON rep.id=r.reporter_id JOIN accounts rd ON rd.id=r.reported_id
