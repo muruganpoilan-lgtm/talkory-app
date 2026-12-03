@@ -48,9 +48,15 @@ router.post('/', requireAuth(['user']), async (req, res) => {
     return res.status(409).json({ error: 'partner busy' });
 
   const channel = `call_${crypto.randomBytes(8).toString('hex')}`;
-  const call = (await pool.query(
-    `INSERT INTO calls (user_id, partner_id, channel_name, rate_per_min, is_free, is_vip) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [req.auth.id, partnerId, channel, callRate, free, vip])).rows[0];
+  let call;
+  try {
+    call = (await pool.query(
+      `INSERT INTO calls (user_id, partner_id, channel_name, rate_per_min, is_free, is_vip) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      [req.auth.id, partnerId, channel, callRate, free, vip])).rows[0];
+  } catch (e) {
+    await redis.del(`partner:busy:${partnerId}`); // never leave a host busy on a call that was not created
+    throw e;
+  }
 
   const caller = await pool.query('SELECT display_name FROM accounts WHERE id=$1', [req.auth.id]);
   push.notifyIncomingCall(partnerId, call.id, (vip ? '👑 VIP · ' : '') + caller.rows[0].display_name).catch(() => {});

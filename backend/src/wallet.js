@@ -221,8 +221,9 @@ router.post('/topup/verify', requireAuth(['user']), async (req, res) => {
 // Mounted with express.raw() in server.js because the signature needs the exact raw body.
 async function webhook(req, res) {
   const sig = req.headers['x-razorpay-signature'];
-  const expected = hmac(process.env.RAZORPAY_WEBHOOK_SECRET, req.body);
-  if (!sig || !safeEqual(expected, sig)) return res.status(400).end();
+  const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+  // With an empty secret anyone could sign a fake "payment captured" and get free coins: refuse instead
+  if (!secret || !sig || !safeEqual(hmac(secret, req.body), sig)) return res.status(400).end();
 
   try {
     const event = JSON.parse(req.body.toString());

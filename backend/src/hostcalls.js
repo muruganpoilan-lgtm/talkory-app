@@ -79,10 +79,16 @@ router.post('/', requireAuth(['partner']), async (req, res) => {
     return res.status(409).json({ error: 'you are already on a call' });
 
   const channel = `call_${crypto.randomBytes(8).toString('hex')}`;
-  const call = (await pool.query(
-    `INSERT INTO calls (user_id, partner_id, channel_name, rate_per_min, initiated_by, is_free, is_host_free, is_vip)
-     VALUES ($1,$2,$3,$4,'partner',$5,$6,$7) RETURNING *`,
-    [userId, req.auth.id, channel, rateFor({ is_vip: vip }), free, hostFree, vip])).rows[0];
+  let call;
+  try {
+    call = (await pool.query(
+      `INSERT INTO calls (user_id, partner_id, channel_name, rate_per_min, initiated_by, is_free, is_host_free, is_vip)
+       VALUES ($1,$2,$3,$4,'partner',$5,$6,$7) RETURNING *`,
+      [userId, req.auth.id, channel, rateFor({ is_vip: vip }), free, hostFree, vip])).rows[0];
+  } catch (e) {
+    await redis.del(`partner:busy:${req.auth.id}`); // never leave a host busy on a call that was not created
+    throw e;
+  }
   await ringTimeout(call.id);
 
   res.json({ callId: call.id, appId: process.env.AGORA_APP_ID, channel, token: agoraToken(channel, 2), uid: 2 });

@@ -36,8 +36,13 @@ router.post('/verify-otp', async (req, res) => {
   const tries = await redis.incr(`otp:tries:${phone}`);
   await redis.expire(`otp:tries:${phone}`, 600);
   if (tries > 5) return res.status(429).json({ error: 'too many attempts' });
+  // Asking for a new OTP resets the count above, so also cap guesses per hour. A correct code clears it.
+  const failKey = `otp:fail:${phone}`;
+  await redis.set(failKey, 0, 'EX', 3600, 'NX');
+  if ((await redis.incr(failKey)) > 10) return res.status(429).json({ error: 'Too many wrong codes. Try again in an hour.' });
 
   if (!(await sms.checkOtp(phone, code))) return res.status(401).json({ error: 'invalid code' });
+  await redis.del(failKey);
 
   let { rows } = await pool.query('SELECT * FROM accounts WHERE phone=$1', [phone]);
   let acc = rows[0];

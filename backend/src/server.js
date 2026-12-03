@@ -4,6 +4,7 @@ if (process.env.SENTRY_DSN) Sentry.init({ dsn: process.env.SENTRY_DSN, sendDefau
 require('express-async-errors'); // errors thrown in async routes reach the error handler instead of crashing the process
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const jwt = require('jsonwebtoken');
 const path = require('path');
 const wallet = require('./wallet');
 const { pool, redis } = require('./db');
@@ -18,9 +19,19 @@ app.post('/webhooks/razorpay', express.raw({ type: 'application/json' }), wallet
 app.post('/webhooks/razorpayx', express.raw({ type: 'application/json' }), require('./autopayout').webhook);
 
 // Phones on one mobile carrier often share a single IP, so the general limit is generous.
-const limit = (windowMs, max) => rateLimit({ windowMs, limit: max, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please slow down.' } });
+const limit = (windowMs, max, keyGenerator) => rateLimit({ windowMs, limit: max, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests. Please slow down.' },
+  ...(keyGenerator ? { keyGenerator, validate: false } : {}) });
+// Logged-in phones are counted one by one, so many on the same Wi-Fi or carrier address don't block each other.
+// The token is verified first: a made-up one is counted by address like any stranger.
+const caller = (req) => {
+  try {
+    return `acc:${jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), process.env.JWT_SECRET).id}`;
+  } catch {
+    return req.ip;
+  }
+};
 app.get('/health', (_, res) => res.json({ ok: true }));
-app.use(limit(60 * 1000, 600));
+app.use(limit(60 * 1000, 600, caller));
 app.use('/auth/request-otp', limit(10 * 60 * 1000, 20)); // protects your SMS bill (there is also a 30s cooldown per phone)
 app.use('/auth/verify-otp', limit(10 * 60 * 1000, 60));
 
