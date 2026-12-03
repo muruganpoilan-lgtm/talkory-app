@@ -316,7 +316,7 @@ class _ChatScreenState extends State<ChatScreen> {
   int _recSecs = 0;
   Timer? _recTimer;
 
-  int get _lastId => _msgs.isEmpty ? 0 : _msgs.last['id'] as int;
+  int get _lastId => _msgs.isEmpty ? 0 : int.parse('${_msgs.last['id']}');
 
   @override
   void initState() {
@@ -415,7 +415,7 @@ class _ChatScreenState extends State<ChatScreen> {
     var changed = false;
     for (final m in _msgs) {
       if (m['mine'] != true) continue;
-      final id = m['id'] as int;
+      final id = int.parse('${m['id']}');
       final tick = id <= read ? 'read' : id <= delivered ? 'delivered' : (m['tick'] ?? 'sent');
       if (tick != m['tick']) { m['tick'] = tick; changed = true; }
     }
@@ -674,7 +674,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                 ? Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
                                     VoiceBubble(
                                       key: ValueKey('voice-${m['id']}'),
-                                      load: () => widget.api.voiceBytes(widget.otherId, m['id'] as int),
+                                      load: () => widget.api.voiceBytes(widget.otherId, int.parse('${m['id']}')),
+                                      seed: int.parse('${m['id']}'),
                                       seconds: (m['audio_secs'] as num?)?.toInt() ?? 0,
                                       color: fg,
                                     ),
@@ -910,11 +911,12 @@ class MessageTicks extends StatelessWidget {
   }
 }
 
-/// A voice message: play / pause, a progress bar and the length. The audio is fetched on the first tap.
+/// A voice message: play / pause, a waveform that fills as it plays, and the length.
+/// The audio is fetched on the first tap. The bar heights are a pattern made from [seed], not the real loudness.
 class VoiceBubble extends StatefulWidget {
-  const VoiceBubble({super.key, required this.load, required this.seconds, required this.color});
+  const VoiceBubble({super.key, required this.load, required this.seconds, required this.color, this.seed = 0});
   final Future<List<int>> Function() load;
-  final int seconds;
+  final int seconds, seed;
   final Color color;
   @override
   State<VoiceBubble> createState() => _VoiceBubbleState();
@@ -922,7 +924,7 @@ class VoiceBubble extends StatefulWidget {
 
 class _VoiceBubbleState extends State<VoiceBubble> {
   final _player = AudioPlayer();
-  Uint8List? _bytes;
+  File? _file; // the downloaded recording: Android plays a file more reliably than bytes in memory
   bool _loading = false, _playing = false;
   Duration _pos = Duration.zero;
   final _subs = <StreamSubscription>[];
@@ -938,6 +940,8 @@ class _VoiceBubbleState extends State<VoiceBubble> {
   void dispose() {
     for (final s in _subs) { s.cancel(); }
     _player.dispose();
+    final f = _file;
+    if (f != null) f.delete().catchError((_) => f);
     super.dispose();
   }
 
@@ -948,14 +952,19 @@ class _VoiceBubbleState extends State<VoiceBubble> {
       return;
     }
     try {
-      if (_bytes == null) {
+      var file = _file;
+      if (file == null) {
         setState(() => _loading = true);
-        _bytes = Uint8List.fromList(await widget.load());
+        final bytes = await widget.load();
+        if (!mounted) return;
+        file = File('${Directory.systemTemp.path}/play_${widget.seed}_${identityHashCode(this)}.m4a');
+        await file.writeAsBytes(bytes, flush: true);
+        _file = file;
       }
       if (_pos > Duration.zero) {
         await _player.resume();
       } else {
-        await _player.play(BytesSource(_bytes!));
+        await _player.play(DeviceFileSource(file.path));
       }
       if (mounted) setState(() { _playing = true; _loading = false; });
     } catch (_) {
@@ -972,30 +981,59 @@ class _VoiceBubbleState extends State<VoiceBubble> {
   Widget build(BuildContext context) {
     final total = widget.seconds <= 0 ? 1 : widget.seconds;
     final shown = _playing || _pos > Duration.zero ? _pos.inSeconds : widget.seconds;
+    final played = (_pos.inMilliseconds / (total * 1000)).clamp(0.0, 1.0);
     return SizedBox(
-      width: 210,
+      width: 230,
       child: Row(children: [
-        IconButton(
-          onPressed: _loading ? null : _toggle,
-          tooltip: _playing ? 'Pause' : 'Play voice message',
-          icon: _loading
-              ? SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: widget.color))
-              : Icon(_playing ? Icons.pause : Icons.play_arrow, color: widget.color),
-        ),
-        Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: (_pos.inMilliseconds / (total * 1000)).clamp(0.0, 1.0),
-              minHeight: 4,
-              color: widget.color,
-              backgroundColor: widget.color.withOpacity(0.25),
-            ),
+        SizedBox(
+          width: 40,
+          height: 40,
+          child: IconButton(
+            padding: EdgeInsets.zero,
+            style: IconButton.styleFrom(backgroundColor: widget.color.withOpacity(0.16)),
+            onPressed: _loading ? null : _toggle,
+            tooltip: _playing ? 'Pause' : 'Play voice message',
+            icon: _loading
+                ? SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: widget.color))
+                : Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: widget.color, size: 28),
           ),
         ),
         const SizedBox(width: 8),
-        Text(_fmt(shown), style: TextStyle(fontSize: 12, color: widget.color, fontFeatures: const [FontFeature.tabularFigures()])),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(height: 30, width: double.infinity, child: CustomPaint(painter: _WavePainter(widget.seed, played, widget.color))),
+            Text(_fmt(shown), style: TextStyle(fontSize: 11, color: widget.color.withOpacity(0.75), fontFeatures: const [FontFeature.tabularFigures()])),
+          ]),
+        ),
       ]),
     );
   }
+}
+
+/// Rounded bars; the part already played is solid, the rest faded.
+class _WavePainter extends CustomPainter {
+  _WavePainter(this.seed, this.played, this.color);
+  final int seed;
+  final double played;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const bar = 3.0, gap = 2.0;
+    final count = ((size.width + gap) / (bar + gap)).floor();
+    var n = (seed * 7919 + 104729) % 2147483647;
+    final paint = Paint()
+      ..strokeWidth = bar
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < count; i++) {
+      n = (n * 48271) % 2147483647;
+      final h = 4 + (n % 1000) / 1000 * (size.height - 8);
+      final x = i * (bar + gap) + bar / 2;
+      paint.color = (i + 0.5) / count <= played ? color : color.withOpacity(0.35);
+      canvas.drawLine(Offset(x, (size.height - h) / 2), Offset(x, (size.height + h) / 2), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WavePainter old) => old.played != played || old.color != color || old.seed != seed;
 }
