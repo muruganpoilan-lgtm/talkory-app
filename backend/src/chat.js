@@ -130,7 +130,8 @@ router.get('/:otherId/messages', requireAuth(['user', 'partner']), async (req, r
             CASE WHEN sender_id = $3 THEN (CASE WHEN read_at IS NOT NULL THEN 'read' WHEN delivered_at IS NOT NULL THEN 'delivered' ELSE 'sent' END) END AS tick
        FROM messages
       WHERE user_id=$1 AND partner_id=$2 AND id > $4 ORDER BY id DESC LIMIT 100`, [userId, partnerId, req.auth.id, after]);
-  res.json(rows.reverse());
+  // messages.id is BIGSERIAL, which Postgres hands over as text. The apps need a number.
+  res.json(rows.reverse().map((m) => ({ ...m, id: Number(m.id) })));
 });
 
 // Ticks on my own messages: the newest of my messages they have received and read. The app polls this with the
@@ -262,7 +263,7 @@ async function deliver(req, res, { body, kind = null, audioFile = null, audioSec
   const senderName = req.auth.role === 'user' ? (await pool.query('SELECT display_name FROM accounts WHERE id=$1', [req.auth.id])).rows[0].display_name : target.display_name;
   push.notifyMessage(target.id, req.auth.role === 'user' ? senderName : (await pool.query('SELECT display_name FROM accounts WHERE id=$1', [req.auth.id])).rows[0].display_name).catch(() => {});
   const balance = req.auth.role === 'user' ? Number((await pool.query('SELECT balance FROM wallets WHERE account_id=$1', [req.auth.id])).rows[0].balance) : null;
-  res.json({ id: msg.id, body: msg.body, created_at: msg.created_at, kind: msg.kind, audio_secs: msg.audio_secs, mine: true, tick: 'sent', balance });
+  res.json({ id: Number(msg.id), body: msg.body, created_at: msg.created_at, kind: msg.kind, audio_secs: msg.audio_secs, mine: true, tick: 'sent', balance });
   return true;
 }
 
