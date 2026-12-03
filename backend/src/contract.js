@@ -53,12 +53,13 @@ router.post('/sign', requireAuth(['partner']), async (req, res) => {
     return res.status(400).json({ error: 'Please sign again' });
   const p = (await pool.query('SELECT kyc FROM partner_profiles WHERE account_id=$1', [req.auth.id])).rows[0];
   if (p?.kyc !== 'approved') return res.status(409).json({ error: 'You can sign after your verification (KYC) is approved' });
+  // Save the drawing first: if it fails, the host is not marked as signed and can try again
+  await require('./hostfiles').saveSignature(req.auth.id, VERSION, png);
   await pool.query(
     `INSERT INTO partner_contracts (partner_id, version, full_name, ip) VALUES ($1,$2,$3,$4)
      ON CONFLICT (partner_id) DO UPDATE SET version=EXCLUDED.version, full_name=EXCLUDED.full_name, ip=EXCLUDED.ip, signed_at=now()`,
     [req.auth.id, VERSION, name, String(req.ip || '').slice(0, 64)]);
   await require('./hostfiles').saveAgreement(req.auth.id, VERSION, name, String(req.ip || '').slice(0, 64), TEXT).catch((e) => console.error('[hostfiles] agreement copy failed:', e.message)); // permanent copy in the database
-  await require('./hostfiles').saveSignature(req.auth.id, VERSION, png).catch((e) => console.error('[hostfiles] signature copy failed:', e.message));
   res.json({ ok: true });
 });
 
