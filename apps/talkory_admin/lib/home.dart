@@ -157,6 +157,7 @@ Future<void> _showAgreement(BuildContext c, Api api, dynamic agreementId, dynami
       } catch (_) {} // still show the agreement
     }
     if (!c.mounted) return;
+    final image = sign; // a final copy, so the null check below also holds inside the dialog builder
     // The saved text starts with a title and who/when/IP lines, then a blank line, then the agreement
     final cut = text.indexOf('\n\n');
     final head = cut < 0 ? text : text.substring(0, cut);
@@ -177,8 +178,8 @@ Future<void> _showAgreement(BuildContext c, Api api, dynamic agreementId, dynami
               Align(
                 alignment: Alignment.centerRight,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  if (sign != null)
-                    Container(color: Colors.white, constraints: const BoxConstraints(maxWidth: 240, maxHeight: 110), child: Image.memory(sign, fit: BoxFit.contain))
+                  if (image != null)
+                    Container(color: Colors.white, constraints: const BoxConstraints(maxWidth: 240, maxHeight: 110), child: Image.memory(image, fit: BoxFit.contain))
                   else
                     const Text('No drawn signature saved'),
                   const SizedBox(height: 6),
