@@ -33,13 +33,30 @@ class _PartnerProfileTabState extends State<PartnerProfileTab> {
 
   void _open(Widget screen) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen)).then((_) => _load());
 
+  Future<void> _pickLanguage() async {
+    final code = await showModalBottomSheet<String>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          for (final e in languageNames.entries)
+            ListTile(
+              title: Text(e.value),
+              trailing: e.key == appLanguage.value ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(c, e.key),
+            ),
+        ]),
+      ),
+    );
+    if (code != null) await setAppLanguage(code);
+  }
+
   Widget _row(IconData icon, String title, {String? subtitle, VoidCallback? onTap}) {
     final scheme = Theme.of(context).colorScheme;
     return SoftCard(
       child: ListTile(
         leading: CircleAvatar(backgroundColor: scheme.primaryContainer, child: Icon(icon, color: scheme.primary)),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: kInk)),
-        subtitle: subtitle == null ? null : Text(subtitle),
+        title: Text(tr(title), style: const TextStyle(fontWeight: FontWeight.w700, color: kInk)),
+        subtitle: subtitle == null ? null : Text(tr(subtitle)),
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap,
       ),
@@ -93,6 +110,7 @@ class _PartnerProfileTabState extends State<PartnerProfileTab> {
           _row(Icons.support_agent, 'Customer Support',
               subtitle: 'Chat with the Talkory team',
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportScreen(api: widget.api)))),
+          _row(Icons.translate, 'Language', subtitle: languageNames[appLanguage.value], onTap: _pickLanguage),
           _row(Icons.logout, 'Logout', onTap: widget.onLogout),
         ],
       ),

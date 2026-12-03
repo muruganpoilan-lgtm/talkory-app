@@ -67,8 +67,8 @@ class _EarningsScreenState extends State<EarningsScreen> {
         title: Text(title),
         content: TextField(controller: c, autofocus: true, keyboardType: type, decoration: InputDecoration(hintText: hint)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Continue')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const TrText('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const TrText('Continue')),
         ],
       ),
     );
@@ -113,7 +113,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
         child: Column(children: [
           Text(_rs(paise), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: 2),
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          Text(tr(label), style: Theme.of(context).textTheme.bodySmall),
         ]),
       );
 
@@ -122,7 +122,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
     final d = _d;
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Earnings & payouts')),
+      appBar: AppBar(title: const TrText('Earnings & payouts')),
       body: d == null
           ? Center(child: _error == null ? const CircularProgressIndicator() : Padding(padding: const EdgeInsets.all(24), child: Text(_error!)))
           : RefreshIndicator(
@@ -134,7 +134,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                     child: Padding(
                       padding: const EdgeInsets.all(20),
                       child: Column(children: [
-                        Text('Available balance', style: text.labelLarge),
+                        TrText('Available balance', style: text.labelLarge),
                         const SizedBox(height: 4),
                         Text(_rs(d['balance']), style: text.displaySmall?.copyWith(fontWeight: FontWeight.bold)),
                         const SizedBox(height: 16),
@@ -167,7 +167,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                           child: FilledButton.icon(
                             onPressed: _busy ? null : _withdraw,
                             icon: const Icon(Icons.north_east),
-                            label: const Text('Withdraw'),
+                            label: const TrText('Withdraw'),
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -184,21 +184,21 @@ class _EarningsScreenState extends State<EarningsScreen> {
                       color: Color(0xFFFFF3CD),
                       child: ListTile(
                         leading: Icon(Icons.info_outline),
-                        title: Text('KYC pending'),
-                        subtitle: Text('You can go online and withdraw once verification is approved.'),
+                        title: TrText('KYC pending'),
+                        subtitle: TrText('You can go online and withdraw once verification is approved.'),
                       ),
                     ),
                   Card(
                     child: ListTile(
                       leading: const Icon(Icons.account_balance_outlined),
                       title: Text(d['upiId'] ?? 'No UPI ID added'),
-                      subtitle: const Text('Payout destination'),
+                      subtitle: const TrText('Payout destination'),
                       trailing: TextButton(onPressed: _busy ? null : _editUpi, child: Text(d['upiId'] == null ? 'Add' : 'Change')),
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Text('Payouts', style: text.titleMedium),
-                  if ((d['payouts'] as List).isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('No withdrawals yet')),
+                  TrText('Payouts', style: text.titleMedium),
+                  if ((d['payouts'] as List).isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: TrText('No withdrawals yet')),
                   for (final p in d['payouts'] as List)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
@@ -215,7 +215,7 @@ class _EarningsScreenState extends State<EarningsScreen> {
                                 if (err != null) _snack(err);
                               },
                               icon: const Icon(Icons.receipt_long, size: 18),
-                              label: const Text('Invoice'),
+                              label: const TrText('Invoice'),
                             )
                           : Chip(
                               label: Text(p['status'], style: TextStyle(color: _statusColor(p['status']))),
@@ -224,8 +224,8 @@ class _EarningsScreenState extends State<EarningsScreen> {
                             ),
                     ),
                   const SizedBox(height: 16),
-                  Text('Recent calls', style: text.titleMedium),
-                  if ((d['recentCalls'] as List).isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('No calls yet')),
+                  TrText('Recent calls', style: text.titleMedium),
+                  if ((d['recentCalls'] as List).isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: TrText('No calls yet')),
                   for (final c in d['recentCalls'] as List)
                     ListTile(
                       contentPadding: EdgeInsets.zero,

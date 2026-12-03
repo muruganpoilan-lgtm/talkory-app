@@ -86,7 +86,7 @@ class _HomeTabState extends State<HomeTab> {
             const Row(children: [
               Icon(Icons.notifications_active_outlined, color: Colors.black87),
               SizedBox(width: 8),
-              Expanded(child: Text('Get calls on time', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.black87))),
+              Expanded(child: TrText('Get calls on time', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.black87))),
             ]),
             const SizedBox(height: 6),
             const Text(
@@ -96,7 +96,7 @@ class _HomeTabState extends State<HomeTab> {
             const Text('On Xiaomi, Vivo, Oppo and Realme phones, also turn on Autostart for Talkory Partner in Settings.',
                 style: TextStyle(color: Colors.black54, fontSize: 12)),
             const SizedBox(height: 10),
-            FilledButton(onPressed: _allowBackground, child: const Text('Allow background')),
+            FilledButton(onPressed: _allowBackground, child: const TrText('Allow background')),
           ]),
         ),
       );
@@ -163,7 +163,7 @@ class _HomeTabState extends State<HomeTab> {
               const SizedBox(height: 10),
               Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: kInk)),
               const SizedBox(height: 2),
-              Text(label, style: const TextStyle(fontSize: 12, color: Colors.black54)),
+              Text(tr(label), style: const TextStyle(fontSize: 12, color: Colors.black54)),
             ]),
           ),
         ),
@@ -185,7 +185,7 @@ class _HomeTabState extends State<HomeTab> {
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text('This week on calls', style: const TextStyle(fontWeight: FontWeight.w700, color: kInk))),
+            Expanded(child: TrText('This week on calls', style: const TextStyle(fontWeight: FontWeight.w700, color: kInk))),
             TierChip(tier: cur['key'] as String?, name: cur['name'] as String?, small: false),
           ]),
           const SizedBox(height: 8),
@@ -295,7 +295,7 @@ class _HomeTabState extends State<HomeTab> {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                const Text('Voice intro', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: kInk)),
+                const TrText('Voice intro', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: kInk)),
                 Text(sub, style: TextStyle(fontSize: 13, color: st == 'rejected' ? Colors.red.shade700 : Colors.black54)),
               ]),
             ),
@@ -349,7 +349,7 @@ class _HomeTabState extends State<HomeTab> {
                       Icon(_status == 'online' ? Icons.wifi_tethering : _status == 'busy' ? Icons.do_not_disturb_on_outlined : Icons.wifi_tethering_off,
                           color: _status == 'online' ? Colors.green : _status == 'busy' ? Colors.orange : Colors.grey),
                       const SizedBox(width: 10),
-                      Text(_status == 'online' ? 'You are online' : _status == 'busy' ? 'You are busy' : 'You are offline',
+                      Text(tr(_status == 'online' ? 'You are online' : _status == 'busy' ? 'You are busy' : 'You are offline'),
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: kInk)),
                     ]),
                     const SizedBox(height: 10),
@@ -358,9 +358,9 @@ class _HomeTabState extends State<HomeTab> {
                       child: SegmentedButton<String>(
                         showSelectedIcon: false,
                         segments: const [
-                          ButtonSegment(value: 'online', label: Text('Online')),
-                          ButtonSegment(value: 'busy', label: Text('Busy')),
-                          ButtonSegment(value: 'offline', label: Text('Offline')),
+                          ButtonSegment(value: 'online', label: TrText('Online')),
+                          ButtonSegment(value: 'busy', label: TrText('Busy')),
+                          ButtonSegment(value: 'offline', label: TrText('Offline')),
                         ],
                         selected: {_status},
                         onSelectionChanged: (v) => _setStatus(v.first),
@@ -368,11 +368,11 @@ class _HomeTabState extends State<HomeTab> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      _status == 'online'
+                      tr(_status == 'online'
                           ? 'Incoming calls will ring even if the app is closed'
                           : _status == 'busy'
                               ? 'Shown as Busy: users can see you but cannot call'
-                              : 'Go online to start receiving calls',
+                              : 'Go online to start receiving calls'),
                       style: const TextStyle(color: Colors.black54, fontSize: 13),
                     ),
                   ]),
@@ -386,8 +386,8 @@ class _HomeTabState extends State<HomeTab> {
                 color: const Color(0xFFFFF3CD),
                 child: ListTile(
                   leading: const Icon(Icons.draw_outlined, color: Colors.black87),
-                  title: const Text('Sign your agreement', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.w700)),
-                  subtitle: const Text('Required before you can go online', style: TextStyle(color: Colors.black87)),
+                  title: const TrText('Sign your agreement', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.w700)),
+                  subtitle: const TrText('Required before you can go online', style: TextStyle(color: Colors.black87)),
                   trailing: const Icon(Icons.chevron_right, color: Colors.black87),
                   onTap: _openContract,
                 ),
@@ -401,8 +401,8 @@ class _HomeTabState extends State<HomeTab> {
                 color: const Color(0xFFFFF3CD),
                 child: ListTile(
                   leading: const Icon(Icons.verified_user_outlined, color: Colors.black87),
-                  title: const Text('Complete verification', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.w700)),
-                  subtitle: const Text('Required before you can go online', style: TextStyle(color: Colors.black87)),
+                  title: const TrText('Complete verification', style: TextStyle(color: Colors.black87, fontWeight: FontWeight.w700)),
+                  subtitle: const TrText('Required before you can go online', style: TextStyle(color: Colors.black87)),
                   trailing: const Icon(Icons.chevron_right, color: Colors.black87),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => KycScreen(api: widget.api))).then((_) => _load()),
                 ),
@@ -417,8 +417,8 @@ class _HomeTabState extends State<HomeTab> {
             SoftCard(
               child: ListTile(
                 leading: CircleAvatar(backgroundColor: scheme.primaryContainer, child: Icon(Icons.payments_outlined, color: scheme.primary)),
-                title: const Text('Earnings & payouts', style: TextStyle(fontWeight: FontWeight.w700, color: kInk)),
-                subtitle: const Text('Balance, call history, withdrawals'),
+                title: const TrText('Earnings & payouts', style: TextStyle(fontWeight: FontWeight.w700, color: kInk)),
+                subtitle: const TrText('Balance, call history, withdrawals'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EarningsScreen(api: widget.api))).then((_) => _load()),
               ),

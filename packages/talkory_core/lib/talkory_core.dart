@@ -24,3 +24,4 @@ export 'src/gift_sheet.dart';
 export 'src/agora_warm.dart';
 export 'src/background.dart';
 export 'src/reports.dart';
+export 'src/i18n.dart';

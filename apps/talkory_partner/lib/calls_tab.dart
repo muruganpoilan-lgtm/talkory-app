@@ -74,7 +74,7 @@ class _CallsTabState extends State<CallsTab> {
           Text('USERS ONLINE (${users.length})', style: TextStyle(color: Colors.green.shade700, fontWeight: FontWeight.w800, letterSpacing: 1, fontSize: 12)),
         ]),
       ),
-      if (users.isEmpty) const Padding(padding: EdgeInsets.fromLTRB(20, 6, 20, 8), child: Text('Nobody is online right now. This list refreshes by itself.', style: TextStyle(color: Colors.black54))),
+      if (users.isEmpty) const Padding(padding: EdgeInsets.fromLTRB(20, 6, 20, 8), child: TrText('Nobody is online right now. This list refreshes by itself.', style: TextStyle(color: Colors.black54))),
       for (final u in shown)
         SoftCard(
           child: ListTile(
@@ -101,11 +101,11 @@ class _CallsTabState extends State<CallsTab> {
                   child: const Text('NEW', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: kRoyalDeep)),
                 ),
             ]),
-            subtitle: Text(u['busy'] == true
+            subtitle: Text(tr(u['busy'] == true
                 ? 'On a call'
                 : u['new_user'] == true
                     ? 'New user: call first to earn a bonus'
-                    : 'Online'),
+                    : 'Online')),
             trailing: IconButton.filled(
               style: IconButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
               tooltip: 'Call',
@@ -118,7 +118,7 @@ class _CallsTabState extends State<CallsTab> {
         Center(child: TextButton(onPressed: () => setState(() => _showAll = !_showAll), child: Text(_showAll ? 'Show fewer' : 'Show all ${users.length}'))),
       const Padding(
         padding: EdgeInsets.fromLTRB(20, 10, 20, 2),
-        child: Text('RECENT CALLS', style: TextStyle(color: Colors.black54, fontWeight: FontWeight.w800, letterSpacing: 1, fontSize: 12)),
+        child: TrText('RECENT CALLS', style: TextStyle(color: Colors.black54, fontWeight: FontWeight.w800, letterSpacing: 1, fontSize: 12)),
       ),
     ]);
   }
@@ -162,7 +162,7 @@ class _CallsTabState extends State<CallsTab> {
                 height: 34,
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Text('Calls', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                  child: TrText('Calls', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
                 ),
               ),
             ),
@@ -170,7 +170,7 @@ class _CallsTabState extends State<CallsTab> {
             _onlineUsers(),
             if (calls == null && _error == null) const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())),
             if (_error != null) Padding(padding: const EdgeInsets.all(16), child: Text(_error!)),
-            if (calls != null && calls.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Text('No calls yet. Go online on the Home tab to receive calls.')),
+            if (calls != null && calls.isEmpty) const Padding(padding: EdgeInsets.all(24), child: TrText('No calls yet. Go online on the Home tab to receive calls.')),
             for (final c in calls ?? const [])
               SoftCard(
                 child: ListTile(

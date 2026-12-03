@@ -72,6 +72,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     // Only the selected tab is built, so each tab reloads fresh data whenever it is opened.
+    return ValueListenableBuilder<String>(valueListenable: appLanguage, builder: (context, _, __) {
     final tabs = <Widget>[
       HomeTab(api: widget.api, onLogout: widget.onLogout),
       CallsTab(api: widget.api),
@@ -88,16 +89,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           _loadUnread();
         },
         destinations: [
-          const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          const NavigationDestination(icon: Icon(Icons.call_outlined), selectedIcon: Icon(Icons.call), label: 'Calls'),
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: tr('Home')),
+          NavigationDestination(icon: Icon(Icons.call_outlined), selectedIcon: Icon(Icons.call), label: tr('Calls')),
           NavigationDestination(
             icon: Badge(isLabelVisible: _unread > 0, label: Text('$_unread'), child: const Icon(Icons.chat_bubble_outline)),
             selectedIcon: Badge(isLabelVisible: _unread > 0, label: Text('$_unread'), child: const Icon(Icons.chat_bubble)),
-            label: 'Chat',
+            label: tr('Chat'),
           ),
-          const NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: tr('Profile')),
         ],
       )),
     );
+    });
   }
 }
