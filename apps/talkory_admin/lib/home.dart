@@ -145,15 +145,51 @@ Future<void> _showImages(BuildContext c, Api api, List<String> paths) async {
   }
 }
 
-/// Shows a saved text file (the signed host agreement).
-Future<void> _showText(BuildContext c, Api api, String path) async {
+/// The signed host agreement as one document: the text first, the drawn signature at the bottom.
+/// The server keeps them as two files, so both are loaded here.
+Future<void> _showAgreement(BuildContext c, Api api, dynamic agreementId, dynamic signatureId) async {
   try {
-    final text = utf8.decode(await api.adminBytes(path), allowMalformed: true);
+    final text = utf8.decode(await api.adminBytes('/admin/host-records/file/$agreementId'), allowMalformed: true);
+    Uint8List? sign;
+    if (signatureId != null) {
+      try {
+        sign = Uint8List.fromList(await api.adminBytes('/admin/host-records/file/$signatureId'));
+      } catch (_) {} // still show the agreement
+    }
     if (!c.mounted) return;
+    // The saved text starts with a title and who/when/IP lines, then a blank line, then the agreement
+    final cut = text.indexOf('\n\n');
+    final head = cut < 0 ? text : text.substring(0, cut);
+    final body = cut < 0 ? text : text.substring(cut + 2).trim();
+    String field(String k) => RegExp('^$k:[ \\t]*(.*)\$', multiLine: true).firstMatch(head)?.group(1)?.trim() ?? '';
+    final by = field('Signed by'), at = field('Signed at'), ip = field('IP address');
     await showDialog(
       context: c,
       builder: (d) => AlertDialog(
-        content: SingleChildScrollView(child: SelectableText(text, style: const TextStyle(fontSize: 13))),
+        title: Text(head.split('\n').first.trim(), textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SelectableText(body, style: const TextStyle(fontSize: 13)),
+              const SizedBox(height: 20),
+              const Divider(),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  if (sign != null)
+                    Container(color: Colors.white, constraints: const BoxConstraints(maxWidth: 240, maxHeight: 110), child: Image.memory(sign, fit: BoxFit.contain))
+                  else
+                    const Text('No drawn signature saved'),
+                  const SizedBox(height: 6),
+                  Text(by.isEmpty ? '—' : by, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  if (at.isNotEmpty) Text('Signed ${_when(at)}', style: const TextStyle(fontSize: 12)),
+                  if (ip.isNotEmpty) Text('IP $ip', style: const TextStyle(fontSize: 12)),
+                ]),
+              ),
+            ]),
+          ),
+        ),
         actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Close'))],
       ),
     );
@@ -437,7 +473,7 @@ List<_Spec> _specs() {
         (r) => 'Wallet ${_rs(r['balance'] as num)} · ${r['state'] == 'waiting' ? 'NOT deleted: ask the host to withdraw the money' : r['state'] == 'due' ? 'records are deleted tonight' : 'records deleted in ${r['deletes_in_days']} days'}', (r) => []),
     _Spec('Records', '/admin/host-records', (r) => '${r['display_name']}', (r) => 'KYC ${r['kyc']} · ${((r['files'] as List?) ?? []).length} files saved · ${_when(r['last_at'])}', (r) => [
           _Act('Photos', (c, api, r) async {
-            final files = ((r['files'] as List?) ?? []).where((f) => f['kind'] != 'agreement').toList();
+            final files = ((r['files'] as List?) ?? []).where((f) => f['kind'] != 'agreement' && f['kind'] != 'signature').toList();
             if (files.isEmpty) {
               _toast(c, 'No photos saved yet');
               return false;
@@ -451,14 +487,15 @@ List<_Spec> _specs() {
               _toast(c, 'No signed agreement yet');
               return false;
             }
-            await _showText(c, api, '/admin/host-records/file/${files.last['id']}');
+            final signs = ((r['files'] as List?) ?? []).where((f) => f['kind'] == 'signature').toList();
+            await _showAgreement(c, api, files.last['id'], signs.isEmpty ? null : signs.last['id']);
             return false;
           }),
         ]),
     _Spec('Contracts', '/admin/contracts', (r) => '${r['display_name']}', (r) => 'Signed as ${r['full_name']} · ${_when(r['signed_at'])}', (r) => [
           if (r['agreement_id'] != null)
             _Act('View agreement', (c, api, r) async {
-              await _showText(c, api, '/admin/host-records/file/${r['agreement_id']}');
+              await _showAgreement(c, api, r['agreement_id'], r['signature_id']);
               return false;
             }),
         ]),
