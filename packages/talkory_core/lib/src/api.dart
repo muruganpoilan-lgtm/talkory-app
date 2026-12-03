@@ -133,7 +133,12 @@ class Api {
   }
 
   // ---- auth
-  Future<void> requestOtp(String phone) => _send('POST', '/auth/request-otp', {'phone': phone});
+  /// Sends a login code, by SMS unless [channel] is 'whatsapp' or 'voice'.
+  /// Returns the backup channels the server offers (empty when none are switched on).
+  Future<List<String>> requestOtp(String phone, {String? channel}) async {
+    final data = await _send('POST', '/auth/request-otp', {'phone': phone, if (channel != null) 'channel': channel});
+    return data is Map ? List<String>.from(data['channels'] ?? const []) : <String>[];
+  }
 
   Future<void> verifyOtp({
     required String phone,

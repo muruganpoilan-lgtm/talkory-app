@@ -12,19 +12,28 @@ const hashToken = (t) => crypto.createHash('sha256').update(String(t)).digest('h
 
 // 1) Request OTP (rate-limited: 1 per 30s, 5 attempts)
 router.post('/request-otp', async (req, res) => {
-  const { phone } = req.body;
+  const { phone, channel } = req.body;
   if (!E164.test(phone || '')) return res.status(400).json({ error: 'Enter your number with country code, e.g. +919876543210' });
+  const channels = sms.backupChannels();
+  if (channel && !channels.includes(channel)) return res.status(400).json({ error: 'That option is not available right now.' });
   if (!(await redis.set(`otp:cool:${phone}`, 1, 'EX', 30, 'NX')))
     return res.status(429).json({ error: 'wait before retrying' });
 
+  // WhatsApp and calls cost more than SMS and a call can disturb someone: 3 an hour for each number
+  if (channel) {
+    const key = `otp:alt:${phone}`;
+    await redis.set(key, 0, 'EX', 3600, 'NX');
+    if ((await redis.incr(key)) > 3) return res.status(429).json({ error: 'Too many requests. Try again in an hour.' });
+  }
+
   try {
-    await sms.sendOtp(phone);
+    await sms.sendOtp(phone, channel);
   } catch {
     await redis.del(`otp:cool:${phone}`); // let them retry straight away
     return res.status(502).json({ error: 'Could not send the OTP. Please try again.' });
   }
   await redis.del(`otp:tries:${phone}`);
-  res.json({ ok: true });
+  res.json({ ok: true, channels });
 });
 
 // 2) Verify OTP and log in / sign up

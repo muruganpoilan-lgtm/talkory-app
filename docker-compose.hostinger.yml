@@ -45,6 +45,9 @@ services:
       APITXT_AUTH_KEY: "${APITXT_AUTH_KEY:-}"
       APITXT_TEMPLATE_ID: "${APITXT_TEMPLATE_ID:-}"
       APITXT_CHANNEL: "${APITXT_CHANNEL:-}"
+      APITXT_BACKUP_CHANNELS: "${APITXT_BACKUP_CHANNELS:-}"
+      APITXT_WHATSAPP_TEMPLATE_ID: "${APITXT_WHATSAPP_TEMPLATE_ID:-}"
+      APITXT_WHATSAPP_PROJECT_REF: "${APITXT_WHATSAPP_PROJECT_REF:-}"
       SUPPORT_EMAIL: "${SUPPORT_EMAIL:-}"      # shown on the apps' Customer Support button
       FIREBASE_SERVICE_ACCOUNT_B64: "${FIREBASE_SERVICE_ACCOUNT_B64:-}"   # the Firebase service-account key file, base64 on one line (see BUILD.md)
     volumes:

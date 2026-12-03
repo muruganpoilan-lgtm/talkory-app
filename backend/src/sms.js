@@ -13,14 +13,29 @@ const msg91 = () => !!(process.env.MSG91_AUTH_KEY && process.env.MSG91_TEMPLATE_
 const apitxt = () => !!process.env.APITXT_AUTH_KEY;
 const local = () => DEV || apitxt() || msg91(); // codes checked here (Redis) instead of by Twilio
 
-async function apitxtSend(phone, code) {
+// Backup ways to get the code, offered by the app under "Resend code". Off until APITXT_BACKUP_CHANNELS
+// is set (for example "whatsapp,voice"), and only after apitxt has switched them on for the account.
+const backupChannels = () =>
+  !DEV && apitxt()
+    ? (process.env.APITXT_BACKUP_CHANNELS || '').split(',').map((c) => c.trim().toLowerCase()).filter((c) => c === 'whatsapp' || c === 'voice')
+    : [];
+
+async function apitxtSend(phone, code, channel) {
   const q = new URLSearchParams({
     authkey: process.env.APITXT_AUTH_KEY,
     mobile: phone.replace(/^\+/, ''), // country code, no +
     otp: code,
   });
-  if (process.env.APITXT_TEMPLATE_ID) q.set('template_id', process.env.APITXT_TEMPLATE_ID);
-  if (process.env.APITXT_CHANNEL) q.set('channel', process.env.APITXT_CHANNEL); // sms (default), whatsapp or voice
+  const via = channel || process.env.APITXT_CHANNEL; // sms (default), whatsapp or voice
+  if (via) q.set('channel', via);
+  if (channel === 'whatsapp') {
+    if (phone.startsWith('+91')) q.set('country', '91'); // apitxt requires it for WhatsApp (billing)
+    // WhatsApp has its own templates: the SMS template id must not be sent with it
+    if (process.env.APITXT_WHATSAPP_TEMPLATE_ID) q.set('template_id', process.env.APITXT_WHATSAPP_TEMPLATE_ID);
+    if (process.env.APITXT_WHATSAPP_PROJECT_REF) q.set('project_ref_id', process.env.APITXT_WHATSAPP_PROJECT_REF);
+  } else if (!channel && process.env.APITXT_TEMPLATE_ID) {
+    q.set('template_id', process.env.APITXT_TEMPLATE_ID);
+  }
   const r = await fetch(`https://apitxt.com/api/sendOTP?${q}`);
   const text = await r.text();
   let data = {};
@@ -64,19 +79,23 @@ async function twilio(path, params) {
   return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
 }
 
-async function sendOtp(phone) {
+async function sendOtp(phone, channel) {
   if (local()) {
     const code = (DEV && process.env.NODE_ENV !== 'production' && process.env.OTP_TEST_CODE) || String(crypto.randomInt(100000, 999999));
+    const previous = await redis.get(`otp:${phone}`);
+    const previousTtl = previous ? await redis.ttl(`otp:${phone}`) : 0;
     await redis.set(`otp:${phone}`, hash(code), 'EX', 300);
     if (DEV) {
       console.log(`[DEV] OTP for ${phone}: ${code}`);
       return;
     }
     try {
-      if (apitxt()) await apitxtSend(phone, code);
+      if (apitxt()) await apitxtSend(phone, code, channel);
       else await msg91Send(phone, code);
     } catch (e) {
-      await redis.del(`otp:${phone}`);
+      // Keep the earlier code working: its SMS may still arrive after a failed WhatsApp or call attempt
+      if (previous && previousTtl > 0) await redis.set(`otp:${phone}`, previous, 'EX', previousTtl);
+      else await redis.del(`otp:${phone}`);
       throw e;
     }
     return;
@@ -99,4 +118,4 @@ async function checkOtp(phone, code) {
   return r.ok && r.data.status === 'approved'; // expired / unknown / wrong code all come back as not approved
 }
 
-module.exports = { sendOtp, checkOtp };
+module.exports = { sendOtp, checkOtp, backupChannels };

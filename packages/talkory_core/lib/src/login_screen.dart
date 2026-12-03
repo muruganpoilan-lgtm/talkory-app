@@ -29,6 +29,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _otpSent = false, _agree = false, _busy = false;
   bool _remembered = false; // the number was filled in from the last login on this phone
   String? _error;
+  List<String> _backup = const []; // 'whatsapp' / 'voice', as offered by the server
   late final _tapTerms = TapGestureRecognizer()..onTap = () => openLegal(widget.api, 'terms');
   late final _tapPrivacy = TapGestureRecognizer()..onTap = () => openLegal(widget.api, 'privacy');
 
@@ -92,7 +93,13 @@ class _LoginScreenState extends State<LoginScreen> {
       await task();
     } on ApiException catch (e) {
       final m = e.message;
-      setState(() => _error = m == 'displayName required' ? 'New here? Please type a display name.' : m == 'invalid code' ? 'That code is not right. Try again.' : m);
+      setState(() => _error = m == 'displayName required'
+          ? 'New here? Please type a display name.'
+          : m == 'invalid code'
+              ? 'That code is not right. Try again.'
+              : m == 'wait before retrying'
+                  ? 'Please wait 30 seconds, then try again.'
+                  : m);
     } catch (_) {
       setState(() => _error = 'Network error. Check your connection.');
     } finally {
@@ -107,13 +114,21 @@ class _LoginScreenState extends State<LoginScreen> {
           widget.onLoggedIn();
           return;
         }
-        await widget.api.requestOtp(_full);
-        setState(() => _otpSent = true);
+        final channels = await widget.api.requestOtp(_full);
+        setState(() {
+          _otpSent = true;
+          _backup = channels;
+        });
       });
 
   Future<void> _resend() => _run(() async {
         await widget.api.requestOtp(_full);
         setState(() => _error = 'A new code has been sent.');
+      });
+
+  Future<void> _sendBy(String channel) => _run(() async {
+        await widget.api.requestOtp(_full, channel: channel);
+        setState(() => _error = channel == 'voice' ? 'You will get a phone call with your code.' : 'A new code has been sent on WhatsApp.');
       });
 
   Future<void> _verify() => _run(() async {
@@ -248,6 +263,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextButton(onPressed: _busy ? null : () => setState(() { _otpSent = false; _error = null; _code.clear(); }), child: const Text('Change number')),
                 TextButton(onPressed: _busy ? null : _resend, child: const Text('Resend code')),
               ]),
+              if (_backup.isNotEmpty)
+                Wrap(alignment: WrapAlignment.center, spacing: 8, children: [
+                  if (_backup.contains('whatsapp'))
+                    OutlinedButton.icon(onPressed: _busy ? null : () => _sendBy('whatsapp'), icon: const Icon(Icons.chat_outlined), label: const Text('Get code on WhatsApp')),
+                  if (_backup.contains('voice'))
+                    OutlinedButton.icon(onPressed: _busy ? null : () => _sendBy('voice'), icon: const Icon(Icons.call_outlined), label: const Text('Get code by call')),
+                ]),
             ],
             if (_error != null)
               Padding(padding: const EdgeInsets.only(top: 6), child: Text(_error!, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).colorScheme.error))),
