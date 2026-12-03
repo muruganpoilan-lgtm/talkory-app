@@ -3,7 +3,7 @@ import 'package:talkory_core/talkory_core.dart';
 
 const _medals = ['🥇', '🥈', '🥉'];
 
-/// Home tab card: this host's place this week and the top 3. Tap for the full top 10.
+/// Home tab card: this host's own place this week. Other hosts are never shown.
 class LeaderboardCard extends StatelessWidget {
   const LeaderboardCard({super.key, required this.api, required this.data});
   final Api api;
@@ -58,7 +58,7 @@ class LeaderboardCard extends StatelessWidget {
   }
 }
 
-/// Full top 10 for this week, with this host's own place at the bottom if they are not in it.
+/// This host's own place for the week.
 class LeaderboardScreen extends StatefulWidget {
   const LeaderboardScreen({super.key, required this.api});
   final Api api;
@@ -124,7 +124,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     'Ranked by talk time on calls this week (Monday to Sunday). ${bonuses.isEmpty ? '' : 'Top ${bonuses.length} win ${bonuses.map((b) => '₹$b').join(' / ')} on Monday.'}',
                     style: const TextStyle(color: Colors.black54)),
               ),
-              if (top.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Center(child: Text('No calls yet this week. Be the first!'))),
+              if (top.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Center(child: Text('Only you can see your place. Other hosts are private.'))),
               for (final r in top) _row(r),
               if (top.every((r) => r['me'] != true)) ...[
                 const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 4), child: Text('Your place', style: TextStyle(fontWeight: FontWeight.w700))),

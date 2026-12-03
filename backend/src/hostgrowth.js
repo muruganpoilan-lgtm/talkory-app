@@ -20,7 +20,8 @@ async function leaderboard(partnerId, top = 10) {
   const row = (r) => ({ rank: r.rank, name: r.display_name, avatarUrl: r.avatar_url, seconds: r.s, tier: tier.tierOf(r.s).key, me: r.partner_id === partnerId });
   const mine = rows.find((r) => r.partner_id === partnerId);
   return {
-    top: rows.filter((r) => r.rank <= top).map(row),
+    // Hosts never see each other: only the caller's own row is sent (listed when it is a medal place)
+    top: rows.filter((r) => r.partner_id === partnerId && r.rank <= 3).map(row),
     me: mine ? row(mine) : { rank: null, seconds: 0, me: true },
     bonuses: WEEKLY_BONUS_RUPEES, // what the top places win on Monday
   };
