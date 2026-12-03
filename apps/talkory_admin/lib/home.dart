@@ -704,7 +704,7 @@ class AdminHome extends StatefulWidget {
 }
 
 /// Tabs only the owner sees (money and the list of admins).
-const _ownerTabs = {'Earnings', 'Payouts', 'Invoices', 'Receipts', 'Admins', 'User phones', 'Host phones'}; // phone lists: same as the web panel
+const _ownerTabs = {'Earnings', 'Payouts', 'Invoices', 'Receipts', 'Refer and earn', 'Missed charges', 'Inactive', 'Admins', 'User phones', 'Host phones'}; // phone lists: same as the web panel
 
 Future<bool> _addAdmin(BuildContext c, Api api) async {
   final phone = await _ask(c, 'Phone number of the new admin, with country code', '+91');

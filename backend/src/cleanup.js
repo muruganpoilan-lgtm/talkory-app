@@ -40,7 +40,7 @@ async function run() {
 
 // Admin: hosts who are away and about to be (or waiting to be) deleted
 const admin = router;
-admin.use(requireAuth(['admin']));
+admin.use(require('./owner').requireOwner); // shows wallet balances: owner only
 admin.get('/', async (req, res) => {
   const { rows } = await pool.query(`${CANDIDATES} ORDER BY a.last_active_at LIMIT 200`, [Math.max(1, DAYS - WARN_DAYS)]);
   res.json(rows.map((r) => ({

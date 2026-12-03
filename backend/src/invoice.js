@@ -189,14 +189,14 @@ router.get('/receipt/:id/link', requireAuth(['user']), async (req, res) => {
   res.json({ url: linkFor(req.params.id, 'user') });
 });
 // admin: link to any receipt
-router.get('/admin-receipt/:id/link', requireAuth(['admin']), async (req, res) => {
+router.get('/admin-receipt/:id/link', require('./owner').requireOwner, async (req, res) => {
   if (!ID_RE.test(req.params.id)) return res.status(404).json({ error: 'not found' });
   const ok = (await pool.query('SELECT 1 FROM topup_invoices WHERE order_id=$1', [req.params.id])).rowCount;
   if (!ok) return res.status(404).json({ error: 'Invoice is not ready yet' });
   res.json({ url: linkFor(req.params.id, 'admin') });
 });
 // admin: link to any invoice
-router.get('/admin/:id/link', requireAuth(['admin']), async (req, res) => {
+router.get('/admin/:id/link', require('./owner').requireOwner, async (req, res) => {
   if (!ID_RE.test(req.params.id)) return res.status(404).json({ error: 'not found' });
   const ok = (await pool.query('SELECT 1 FROM payout_invoices WHERE payout_id=$1', [req.params.id])).rowCount;
   if (!ok) return res.status(404).json({ error: 'Invoice is not ready yet' });
@@ -216,7 +216,7 @@ router.get('/:file', async (req, res) => {
 
 // admin list of all invoices (the admin's copy)
 const admin = require('express').Router();
-admin.use(requireAuth(['admin']));
+admin.use(require('./owner').requireOwner); // money: owner only
 admin.get('/', async (req, res) => {
   const { rows } = await pool.query(
     `SELECT p.id, i.invoice_no, a.display_name, p.amount, p.gst_paise, p.net_paise, p.paid_at

@@ -141,7 +141,7 @@ router.post('/claim', requireAuth(['user']), async (req, res) => {
 
 // ---- Admin: who referred whom, and what it has cost
 const admin = require('express').Router();
-admin.use(requireAuth(['admin']));
+admin.use(require('./owner').requireOwner); // reward coins are money: owner only
 admin.get('/', async (req, res) => {
   const { rows } = await pool.query(
     `SELECT r.created_at, r.paid_at, r.reward_coins, r.friend_coins, r.code,

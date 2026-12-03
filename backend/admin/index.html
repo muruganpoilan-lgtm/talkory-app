@@ -364,7 +364,7 @@ async function newMeeting(){
       d.close();d.remove();
       if(r.status==='live')meetingRoom(r.id,title);else{alert('Meeting scheduled. Invited people have been notified.');render()}
     }catch(e){alert(e.message)}}}
-const OWNER_TABS=['earnings','payouts','invoices','receipts','admins','userphones','hostphones'];let isOwner=null;
+const OWNER_TABS=['earnings','payouts','invoices','receipts','referrals','missedfines','inactive','admins','userphones','hostphones'];let isOwner=null;
 async function addAdmin(){
   const phone=prompt('Phone number of the new admin, with country code (example +919876543210):','+91');if(!phone)return;
   const name=prompt('Name of the new admin:','Admin');if(name===null)return;

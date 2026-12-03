@@ -2,7 +2,8 @@ const router = require('express').Router();
 const { pool, redis, requireAuth } = require('./db');
 
 // The Owner is the admin whose accounts.is_owner is true (the first admin). Other admins do everyday work
-// (KYC, photos, support, reports); only the owner touches money and the list of admins.
+// (KYC, photos, intros, support, reports). Only the owner can see or touch anything with money in it
+// (earnings, payouts, invoices, receipts, referral rewards, fines, wallet balances) and the list of admins.
 const requireAdmin = requireAuth(['admin']);
 async function isOwner(id) {
   const r = await pool.query('SELECT 1 FROM accounts WHERE id=$1 AND role=\'admin\' AND is_owner AND NOT is_blocked', [id]);

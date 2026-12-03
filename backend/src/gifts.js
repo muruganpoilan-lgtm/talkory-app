@@ -85,7 +85,7 @@ router.post('/send', requireAuth(['user']), sendLimit, async (req, res) => {
   const me = (await pool.query('SELECT display_name FROM accounts WHERE id=$1', [req.auth.id])).rows[0];
   push.notifyGift(hostId, me.display_name, `${gift.emoji} ${gift.name}`).catch(() => {});
   res.json({ ok: true, balance, gift: { key: gift.key, emoji: gift.emoji, name: gift.name, coins: coins(gift.coins) },
-             message: { id: msg.id, body: msg.body, created_at: msg.created_at, gift_key: msg.gift_key, mine: true } });
+             message: { id: Number(msg.id), body: msg.body, created_at: msg.created_at, gift_key: msg.gift_key, mine: true } });
 });
 
 module.exports = { router, GIFTS };

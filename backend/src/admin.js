@@ -53,7 +53,8 @@ router.post('/accounts/:id/rename', async (req, res) => {
 });
 
 // For deletion requests that arrive by email/web form. Verify the requester owns the number first.
-router.post('/accounts/:id/delete', async (req, res) => {
+// Owner only: forced deletion also wipes any money left in the wallet
+router.post('/accounts/:id/delete', requireOwner, async (req, res) => {
   try {
     await deleteAccount(req.params.id, { force: true });
     res.json({ ok: true });

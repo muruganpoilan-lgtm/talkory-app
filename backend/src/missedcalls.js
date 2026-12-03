@@ -53,7 +53,7 @@ async function chargeIfNeeded(partnerId) {
 
 // ---- Admin: every fine, newest first
 const admin = require('express').Router();
-admin.use(require('./db').requireAuth(['admin']));
+admin.use(require('./owner').requireOwner); // money charged to hosts: owner only
 admin.get('/', async (req, res) => {
   const { rows } = await pool.query(
     `SELECT l.id, l.amount, l.created_at, a.display_name, a.phone,
