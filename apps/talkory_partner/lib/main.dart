@@ -33,6 +33,17 @@ Future<bool> initFirebase() async {
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage message) async {
   await initFirebase();
+  // App closed or in the background with the lock on: do not ring, end the call for the caller.
+  await AppLock.load();
+  final callId = message.data['callId'] as String?;
+  if (AppLock.pin.value != null && message.data['type'] == 'incoming_call' && callId != null) {
+    final api = Api();
+    await api.load();
+    try {
+      await api.rejectCall(callId);
+    } catch (_) {}
+    return;
+  }
   await handlePushData(message.data);
 }
 
@@ -44,6 +55,7 @@ Future<void> main() async {
   await api.load();
   await loadAppLanguage();
   await AppLock.load();
+  AdminCallWatcher.blocked = () => AppLock.blocksCalls;
   AppReports.init(api); // crash and call-quality reports (App health in the admin panel)
   runApp(PartnerApp(api: api));
 }
@@ -85,6 +97,7 @@ class _PartnerAppState extends State<PartnerApp> {
       debugShowCheckedModeBanner: false,
       theme: _whiteTheme(),
       builder: (context, child) => AppLockGate(
+          api: widget.api,
           onForgot: () async {
             await AppLock.forgetDevice();
             navigatorKey.currentState?.popUntil((r) => r.isFirst);

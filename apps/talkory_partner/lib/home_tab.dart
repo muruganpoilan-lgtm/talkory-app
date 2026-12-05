@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:talkory_core/talkory_core.dart';
+import 'app_lock.dart';
 import 'earnings_screen.dart';
 import 'intro_screen.dart';
 import 'contract_screen.dart';
@@ -32,6 +33,7 @@ class _HomeTabState extends State<HomeTab> {
   void initState() {
     super.initState();
     _load();
+    AppLock.statusChanged.addListener(_load);
     _checkBackground();
     BackgroundRun.askMicrophone(); // ask once now, so accepting a call never stops at a permission dialog
     _otTimer = Timer.periodic(const Duration(minutes: 1), (_) => _loadOnline());
@@ -39,6 +41,7 @@ class _HomeTabState extends State<HomeTab> {
 
   @override
   void dispose() {
+    AppLock.statusChanged.removeListener(_load);
     _otTimer?.cancel();
     super.dispose();
   }

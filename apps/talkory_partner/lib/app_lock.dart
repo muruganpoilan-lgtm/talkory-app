@@ -4,11 +4,52 @@ import 'package:talkory_core/talkory_core.dart';
 
 /// "Lock Your App": a 4-digit PIN kept on this phone only. The app asks for it when it is opened
 /// and when it comes back after more than [_grace] in the background.
+/// While locked or off screen, calls do not ring and the host is shown as Busy.
 class AppLock {
   static const _key = 'partner_lock_pin';
   static final pin = ValueNotifier<String?>(null);
 
-  static Future<void> load() async => pin.value = (await SharedPreferences.getInstance()).getString(_key);
+  static const _wasOnlineKey = 'partner_lock_was_online';
+
+  /// True while the lock screen is up.
+  static bool locked = false;
+
+  /// Goes up whenever the lock changes the host's status, so the Home tab reloads it.
+  static final statusChanged = ValueNotifier<int>(0);
+
+  static Future<void> load() async {
+    pin.value = (await SharedPreferences.getInstance()).getString(_key);
+    locked = pin.value != null;
+  }
+
+  /// Should an incoming call be turned away right now? Never during a call that is already connected.
+  static bool get blocksCalls {
+    if (pin.value == null || Ringer.instance.inCall) return false;
+    final state = WidgetsBinding.instance.lifecycleState;
+    return locked || (state != null && state != AppLifecycleState.resumed);
+  }
+
+  // One status change at a time, so a quick leave-and-return cannot finish in the wrong order.
+  static Future<void> _queue = Future.value();
+
+  /// busy = true: an online host becomes Busy. busy = false: puts her back Online if the lock made her Busy.
+  static Future<void> setBusy(Api api, bool busy) => _queue = _queue.then((_) async {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          final wasOnline = prefs.getBool(_wasOnlineKey) ?? false;
+          if (busy ? wasOnline : !wasOnline) return;
+          final status = (await api.myProfile())['status'];
+          if (busy) {
+            if (status != 'online') return;
+            await prefs.setBool(_wasOnlineKey, true);
+            await api.setStatus('busy');
+          } else {
+            if (status == 'busy') await api.setStatus('online');
+            await prefs.remove(_wasOnlineKey);
+          }
+          statusChanged.value++;
+        } catch (_) {} // no network: tried again the next time the lock changes
+      });
 
   static Future<void> setPin(String value) async {
     await (await SharedPreferences.getInstance()).setString(_key, value);
@@ -16,8 +57,11 @@ class AppLock {
   }
 
   static Future<void> clear() async {
-    await (await SharedPreferences.getInstance()).remove(_key);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_key);
+    await prefs.remove(_wasOnlineKey);
     pin.value = null;
+    locked = false;
   }
 
   /// Forgot PIN: also forget the remembered phone, so signing in again needs a fresh OTP.
@@ -31,9 +75,10 @@ class AppLock {
   }
 }
 
-/// Covers the whole app with the PIN screen while locked. Calls are never blocked.
+/// Covers the whole app with the PIN screen while locked. A call already connected stays on screen.
 class AppLockGate extends StatefulWidget {
-  const AppLockGate({super.key, required this.child, required this.onForgot});
+  const AppLockGate({super.key, required this.api, required this.child, required this.onForgot});
+  final Api api;
   final Widget child;
   final Future<void> Function() onForgot;
   @override
@@ -42,7 +87,6 @@ class AppLockGate extends StatefulWidget {
 
 class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   static const _grace = Duration(seconds: 30); // photo picker and permission boxes should not lock the app
-  bool _locked = AppLock.pin.value != null;
   DateTime? _leftAt;
 
   @override
@@ -51,6 +95,8 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     Ringer.instance.callOnScreen.addListener(_refresh);
     AppLock.pin.addListener(_pinChanged);
+    if (AppLock.locked && widget.api.token != null) AppLock.setBusy(widget.api, true);
+    if (!AppLock.locked && widget.api.token != null) AppLock.setBusy(widget.api, false);
   }
 
   @override
@@ -63,6 +109,7 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
 
   // The call screen changes this while it is being closed, so redraw after the current frame.
   void _refresh() {
+    if (AppLock.locked && !Ringer.instance.callOnScreen.value) AppLock.setBusy(widget.api, true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) setState(() {});
     });
@@ -70,26 +117,34 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
   }
 
   void _pinChanged() {
-    if (AppLock.pin.value == null && mounted) setState(() => _locked = false);
+    if (AppLock.pin.value == null && mounted) setState(() {});
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (AppLock.pin.value == null || widget.api.token == null) return;
     if (state == AppLifecycleState.paused) {
       _leftAt ??= DateTime.now();
+      if (!Ringer.instance.inCall) AppLock.setBusy(widget.api, true);
     } else if (state == AppLifecycleState.resumed) {
       final left = _leftAt;
       _leftAt = null;
-      if (left != null && AppLock.pin.value != null && DateTime.now().difference(left) > _grace) {
+      if (left != null && DateTime.now().difference(left) > _grace) {
         FocusManager.instance.primaryFocus?.unfocus();
-        setState(() => _locked = true);
+        setState(() => AppLock.locked = true);
       }
+      if (!AppLock.locked) AppLock.setBusy(widget.api, false);
     }
+  }
+
+  void _unlock() {
+    setState(() => AppLock.locked = false);
+    AppLock.setBusy(widget.api, false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final show = _locked && !Ringer.instance.callOnScreen.value;
+    final show = AppLock.locked && AppLock.pin.value != null && !Ringer.instance.callOnScreen.value;
     return Stack(children: [
       widget.child,
       if (show)
@@ -98,13 +153,13 @@ class _AppLockGateState extends State<AppLockGate> with WidgetsBindingObserver {
             title: 'Enter your PIN',
             onDone: (v) {
               if (v != AppLock.pin.value) return 'Wrong PIN. Try again.';
-              setState(() => _locked = false);
+              _unlock();
               return null;
             },
             footer: TextButton(
               onPressed: () async {
                 await widget.onForgot();
-                if (mounted) setState(() => _locked = false);
+                if (mounted) setState(() {});
               },
               child: const Text('Forgot PIN? Log out'),
             ),

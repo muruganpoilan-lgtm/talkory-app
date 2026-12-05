@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:talkory_core/talkory_core.dart';
+import 'app_lock.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 
@@ -68,6 +69,11 @@ class PushService {
     await _register(await fm.getToken());
     _refresh = fm.onTokenRefresh.listen(_register);
     _fcm = FirebaseMessaging.onMessage.listen((m) {
+      final id = m.data['callId'] as String?;
+      if (m.data['type'] == 'incoming_call' && id != null && AppLock.blocksCalls) {
+        _decline(id);
+        return;
+      }
       if (m.data['type'] == 'incoming_call') AgoraWarm.warm(); // phone is ringing: get the call engine ready
       handlePushData(m.data);
     });
@@ -101,6 +107,7 @@ class PushService {
         final c = await api.incomingCall();
         final id = c?['id'] as String?;
         if (id == null || _seen.contains(id)) return;
+        if (AppLock.blocksCalls) return await _decline(id);
         await _showRingDialog(id, (c?['user_name'] as String?) ?? 'Caller');
       } catch (_) {}
     });

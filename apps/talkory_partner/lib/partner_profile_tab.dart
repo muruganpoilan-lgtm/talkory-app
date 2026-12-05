@@ -123,7 +123,7 @@ class _PartnerProfileTabState extends State<PartnerProfileTab> {
                     backgroundColor: Theme.of(context).colorScheme.primaryContainer,
                     child: Icon(Icons.lock_outline, color: Theme.of(context).colorScheme.primary)),
                 title: Text(tr('Lock Your App'), style: const TextStyle(fontWeight: FontWeight.w700, color: kInk)),
-                subtitle: Text(tr('Ask for a 4-digit PIN to open the app')),
+                subtitle: Text(tr('No calls while the app is locked')),
                 value: pin != null,
                 onChanged: (on) => _open(PinSetupScreen(turnOn: on)),
               ),

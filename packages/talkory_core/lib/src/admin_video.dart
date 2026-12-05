@@ -13,6 +13,9 @@ class AdminCallWatcher {
   AdminCallWatcher._();
   static final AdminCallWatcher instance = AdminCallWatcher._();
 
+  /// Set by an app that wants no ringing for now (the host app lock).
+  static bool Function()? blocked;
+
   Timer? _timer;
   bool _busy = false;
   final Set<String> _seen = {};
@@ -31,7 +34,7 @@ class AdminCallWatcher {
   }
 
   Future<void> _check(BuildContext context, Api api) async {
-    if (_busy || !context.mounted) return;
+    if (_busy || !context.mounted || (blocked?.call() ?? false)) return;
     try {
       final c = await api.adminCallIncoming();
       final id = c?['id'] as String?;
