@@ -317,7 +317,7 @@ class _HomeTabState extends State<HomeTab> {
     final kyc = _profile?['kyc'] as String?;
     final scheme = Theme.of(context).colorScheme;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: RefreshIndicator(
         onRefresh: _load,
         edgeOffset: 50,
@@ -326,7 +326,7 @@ class _HomeTabState extends State<HomeTab> {
           children: [
             // One slim bar instead of the tall gradient header, so the online switch is the first thing she sees.
             Container(
-              color: kRoyal,
+              color: Colors.white,
               padding: EdgeInsets.fromLTRB(14, MediaQuery.of(context).padding.top + 8, 14, 8),
               child: Row(children: [
                 const LogoBadge(size: 30),
@@ -334,7 +334,7 @@ class _HomeTabState extends State<HomeTab> {
                 Expanded(
                   child: Text(name.isEmpty ? 'Talkory Partner' : 'Hi, $name',
                       maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                      style: const TextStyle(color: kInk, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
                 ),
                 ProfileAvatar(baseUrl: widget.api.baseUrl, name: name, url: _profile?['avatarUrl'] as String?, radius: 17, ring: kGold),
               ]),

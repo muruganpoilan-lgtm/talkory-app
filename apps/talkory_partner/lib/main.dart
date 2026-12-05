@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:talkory_core/talkory_core.dart';
+import 'app_lock.dart';
 import 'setup_gate.dart';
 import 'push_service.dart';
 
@@ -42,8 +43,18 @@ Future<void> main() async {
   final api = Api();
   await api.load();
   await loadAppLanguage();
+  await AppLock.load();
   AppReports.init(api); // crash and call-quality reports (App health in the admin panel)
   runApp(PartnerApp(api: api));
+}
+
+/// The host app uses a white background (the user and admin apps keep the shared look).
+ThemeData _whiteTheme() {
+  final base = talkoryTheme(const Color(0xFF5B3DF5));
+  return base.copyWith(
+    scaffoldBackgroundColor: Colors.white,
+    appBarTheme: base.appBarTheme.copyWith(backgroundColor: Colors.white),
+  );
 }
 
 class PartnerApp extends StatefulWidget {
@@ -62,6 +73,7 @@ class _PartnerAppState extends State<PartnerApp> {
     } catch (_) {}
     await PushService.instance.stop();
     await widget.api.logout();
+    await AppLock.clear();
     if (mounted) setState(() => _loggedIn = false);
   }
 
@@ -71,7 +83,14 @@ class _PartnerAppState extends State<PartnerApp> {
       title: 'Talkory Partner',
       navigatorKey: navigatorKey,
       debugShowCheckedModeBanner: false,
-      theme: talkoryTheme(const Color(0xFF5B3DF5)),
+      theme: _whiteTheme(),
+      builder: (context, child) => AppLockGate(
+          onForgot: () async {
+            await AppLock.forgetDevice();
+            navigatorKey.currentState?.popUntil((r) => r.isFirst);
+            await _logout();
+          },
+          child: child!),
       home: SplashGate(subtitle: 'Partner', child: _loggedIn
           ? SetupGate(api: widget.api, onLogout: _logout) // dashboard only after KYC is approved and the agreement is signed
           : LoginScreen(

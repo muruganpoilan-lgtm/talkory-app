@@ -159,11 +159,11 @@ class _ChatTabState extends State<ChatTab> {
     final top = MediaQuery.of(context).padding.top;
     final shown = _threads?.where((t) => _query.isEmpty || (t['name'] as String).toLowerCase().contains(_query)).toList();
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: widget.isUser ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Column(children: [
         // Slim bar, same as the Call tab: title and a search icon that opens a small search field.
         Container(
-          color: kRoyal,
+          color: widget.isUser ? kRoyal : Colors.white,
           padding: EdgeInsets.fromLTRB(12, top + 6, 8, 6),
           child: SizedBox(
             height: 40,
@@ -179,7 +179,7 @@ class _ChatTabState extends State<ChatTab> {
                           hintText: 'Search names',
                           isDense: true,
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: widget.isUser ? Colors.white : const Color(0xFFF2F2F2),
                           prefixIcon: const Icon(Icons.search, size: 20),
                           contentPadding: EdgeInsets.zero,
                           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
@@ -188,7 +188,7 @@ class _ChatTabState extends State<ChatTab> {
                     ),
                     IconButton(
                       tooltip: 'Close search',
-                      icon: const Icon(Icons.close, color: Colors.white),
+                      icon: Icon(Icons.close, color: widget.isUser ? Colors.white : kInk),
                       onPressed: () {
                         _search.clear();
                         setState(() { _searching = false; _query = ''; });
@@ -197,12 +197,12 @@ class _ChatTabState extends State<ChatTab> {
                   ])
                 : Row(children: [
                     const SizedBox(width: 4),
-                    const Text('Chats', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                    Text('Chats', style: TextStyle(color: widget.isUser ? Colors.white : kInk, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
                     const Spacer(),
                     IconButton(
                       tooltip: 'Search names',
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.search, color: Colors.white),
+                      icon: Icon(Icons.search, color: widget.isUser ? Colors.white : kInk),
                       onPressed: () => setState(() => _searching = true),
                     ),
                   ]),

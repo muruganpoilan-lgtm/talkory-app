@@ -144,7 +144,7 @@ class _CallsTabState extends State<CallsTab> {
       if (uid is String && seenUsers.add(uid)) showCall.add(c['id']);
     }
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: RefreshIndicator(
         onRefresh: () async {
           _loadUsers();
@@ -156,13 +156,13 @@ class _CallsTabState extends State<CallsTab> {
           children: [
             // Slim bar, same as the Home tab (the tall gradient header pushed the list down).
             Container(
-              color: kRoyal,
+              color: Colors.white,
               padding: EdgeInsets.fromLTRB(14, MediaQuery.of(context).padding.top + 8, 14, 8),
               child: const SizedBox(
                 height: 34,
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: TrText('Calls', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                  child: TrText('Calls', style: TextStyle(color: kInk, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
                 ),
               ),
             ),

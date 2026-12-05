@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:talkory_core/talkory_core.dart';
+import 'app_lock.dart';
 import 'earnings_screen.dart';
 import 'intro_screen.dart';
 import 'kyc_screen.dart';
@@ -70,21 +71,25 @@ class _PartnerProfileTabState extends State<PartnerProfileTab> {
     final kyc = _p?['kyc'] as String?;
     final top = MediaQuery.of(context).padding.top;
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
+      value: SystemUiOverlayStyle.dark,
       child: ListView(
         padding: const EdgeInsets.only(bottom: 16),
         children: [
-          RoyalBox(
-            padding: EdgeInsets.fromLTRB(20, top + 20, 20, 28),
-            child: Column(children: [
-              ProfileAvatar(baseUrl: widget.api.baseUrl, name: name, url: _p?['avatarUrl'] as String?, radius: 48, ring: kGold),
-              const SizedBox(height: 12),
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(name.isEmpty ? '—' : name, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
-                if (kyc == 'approved') const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.verified, color: Colors.white, size: 20)),
-              ]),
-              if (tagline.isNotEmpty) Text(tagline, style: const TextStyle(color: Colors.white, fontSize: 15)),
-              Text((_me?['phone'] as String?) ?? '', style: const TextStyle(color: Colors.white70)),
+          Padding(
+            padding: EdgeInsets.fromLTRB(20, top + 20, 20, 8),
+            child: Row(children: [
+              ProfileAvatar(baseUrl: widget.api.baseUrl, name: name, url: _p?['avatarUrl'] as String?, radius: 44, ring: kGold),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(child: Text(name.isEmpty ? '—' : name, style: const TextStyle(color: kInk, fontSize: 24, fontWeight: FontWeight.w800))),
+                    if (kyc == 'approved') const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.verified, color: Colors.green, size: 20)),
+                  ]),
+                  if (tagline.isNotEmpty) Text(tagline, style: const TextStyle(color: kInk, fontSize: 15)),
+                  Text((_me?['phone'] as String?) ?? '', style: const TextStyle(color: Colors.black54)),
+                ]),
+              ),
             ]),
           ),
           const SizedBox(height: 10),
@@ -110,6 +115,20 @@ class _PartnerProfileTabState extends State<PartnerProfileTab> {
           _row(Icons.support_agent, 'Customer Support',
               subtitle: 'Chat with the Talkory team',
               onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SupportScreen(api: widget.api)))),
+          SoftCard(
+            child: ValueListenableBuilder<String?>(
+              valueListenable: AppLock.pin,
+              builder: (context, pin, _) => SwitchListTile(
+                secondary: CircleAvatar(
+                    backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                    child: Icon(Icons.lock_outline, color: Theme.of(context).colorScheme.primary)),
+                title: Text(tr('Lock Your App'), style: const TextStyle(fontWeight: FontWeight.w700, color: kInk)),
+                subtitle: Text(tr('Ask for a 4-digit PIN to open the app')),
+                value: pin != null,
+                onChanged: (on) => _open(PinSetupScreen(turnOn: on)),
+              ),
+            ),
+          ),
           _row(Icons.translate, 'Language', subtitle: languageNames[appLanguage.value], onTap: _pickLanguage),
           _row(Icons.logout, 'Logout', onTap: widget.onLogout),
         ],

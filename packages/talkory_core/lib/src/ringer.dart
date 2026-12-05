@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 
 /// Real sounds (generated in code, no audio files needed): a looping ring for calls
 /// and a short beep for new messages. Plays through the media volume.
@@ -17,7 +18,18 @@ class Ringer {
 
   /// True while a call is on screen. No beeps then: playing any sound through the media player during a call
   /// switches Android out of "call mode", which turns off echo cancellation (echo and robotic voice).
-  bool inCall = false;
+  bool get inCall => _inCall;
+  set inCall(bool v) {
+    _inCall = v;
+    _updateCallOnScreen();
+  }
+
+  bool _inCall = false, _ringing = false;
+
+  /// True while a call is ringing or connected, so an app lock can stay out of the way.
+  final callOnScreen = ValueNotifier<bool>(false);
+  void _updateCallOnScreen() => callOnScreen.value = _inCall || _ringing;
+
   String? _ringbackPath;
 
   Uint8List _wav(List<double> samples) {
@@ -67,6 +79,8 @@ class Ringer {
 
   /// Starts a looping ring (double ring, pause, repeat).
   Future<void> startRing() async {
+    _ringing = true;
+    _updateCallOnScreen();
     try {
       _ringWav ??= _wav(_tone([(440, 0.4), (0, 0.2), (440, 0.4), (0, 1.6)]));
       await _ring.setReleaseMode(ReleaseMode.loop);
@@ -76,6 +90,8 @@ class Ringer {
   }
 
   Future<void> stopRing() async {
+    _ringing = false;
+    _updateCallOnScreen();
     try {
       await _ring.stop();
     } catch (_) {}
