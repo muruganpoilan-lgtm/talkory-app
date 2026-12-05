@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const { GST_PERCENT } = require('./paydays');
 
 const CO = process.env.COMPANY_NAME || 'Talkory Tech';
-const ADDRESS = process.env.COMPANY_ADDRESS || '105A, Green groov, Jeyam Nagar, Kanchivakkam, Sriperumbudur, Chennai - 601301, India';
+const ADDRESS = process.env.COMPANY_ADDRESS || 'No: 105A, Villagio, Green Groove, Jeyam Nagar, Kanchivakkam, Sriperumbudur, Chennai - 601301, India';
 const GSTIN = process.env.COMPANY_GSTIN || '';
 // Talkory Tech logo, 240x240, RGB + transparency, pre-compressed for the PDF. If the file is ever missing the invoice still works (no logo).
 let LOGO;
