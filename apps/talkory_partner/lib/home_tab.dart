@@ -4,19 +4,18 @@ import 'package:flutter/services.dart';
 import 'package:talkory_core/talkory_core.dart';
 import 'app_lock.dart';
 import 'earnings_screen.dart';
-import 'intro_screen.dart';
 import 'contract_screen.dart';
 import 'kyc_screen.dart';
 import 'leaderboard.dart';
 
 String _rs(num paise) => '₹${(paise / 100).toStringAsFixed(2)}';
 
-// Pink palette for the host home screen (kept here so the user app's purple theme is untouched).
-const _pInk = Color(0xFF4A1030);
-const _pSoft = Color(0xFFFDEEF5);
-const _pCard = Color(0xFFFDF2F7);
-const _pTrack = Color(0xFFFCE4EF);
-const _pBorder = Color(0xFFF6CFE0);
+// Purple palette for the host home screen.
+const _pInk = Color(0xFF1B1740);
+const _pSoft = Color(0xFFF3EEFC);
+const _pCard = Color(0xFFF7F5FB);
+const _pTrack = Color(0xFFEDE5FB);
+const _pBorder = Color(0xFFE4DDF5);
 const _pGray = Color(0xFF5B5670);
 const _pGoldDark = Color(0xFF8A6414);
 const _pBlue = Color(0xFF2563EB);
@@ -273,43 +272,68 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
-  /// Voice intro on the Home page (it used to be only in Profile). The button changes with the review state.
-  Widget _introCard() {
-    final st = _profile?['introStatus'] as String?;
-    final (sub, action) = switch (st) {
-      'approved' => ('Live: users can play it on your card', 'Re-record'),
-      'pending' => ('Being reviewed', 'Open'),
-      'rejected' => ('Not approved: record it again', 'Record again'),
-      _ => ('Record a short hello for your card', 'Record'),
-    };
-    return SoftCard(
-      child: InkWell(
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => IntroScreen(api: widget.api))).then((_) => _load()),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-          child: Row(children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: const BoxDecoration(color: Color(0xFFEFE9FB), shape: BoxShape.circle),
-              child: const Icon(Icons.mic_none, color: kRoyal, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                const TrText('Voice intro', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: kInk)),
-                Text(sub, style: TextStyle(fontSize: 13, color: st == 'rejected' ? Colors.red.shade700 : Colors.black54)),
-              ]),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(color: st == 'pending' ? const Color(0xFFEFE9FB) : kRoyal, borderRadius: BorderRadius.circular(999)),
-              child: Text(action, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: st == 'pending' ? kRoyal : Colors.white)),
-            ),
-          ]),
+  void _showSheet(Widget child) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => SafeArea(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(0, 12, 0, 16), child: child)),
+    );
+  }
+
+  Widget _circleTile({required String label, required Widget child, required VoidCallback onTap}) {
+    return SizedBox(
+      width: 96,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Material(
+          color: _pCard,
+          shape: const CircleBorder(side: BorderSide(color: _pBorder)),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox(width: 76, height: 76, child: Center(child: child)),
+          ),
         ),
-      ),
+        const SizedBox(height: 6),
+        Text(tr(label), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _pInk)),
+      ]),
+    );
+  }
+
+  /// Three round shortcuts: new-user bonus, weekly leaderboard (middle), earnings and payouts.
+  Widget _circleRow(String? kyc) {
+    final tiles = <Widget>[];
+    if (_offer?['enabled'] == true && kyc == 'approved') {
+      tiles.add(_circleTile(
+        label: 'New user bonus',
+        onTap: () => _showSheet(_offerCard()),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('🎁', style: TextStyle(fontSize: 22)),
+          Text('₹${_offer!['rupees']}', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _pInk)),
+        ]),
+      ));
+    }
+    if (_lb != null && kyc == 'approved') {
+      final rank = (_lb!['me'] as Map)['rank'];
+      tiles.add(_circleTile(
+        label: 'Weekly leaderboard',
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => LeaderboardScreen(api: widget.api))),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('🏆', style: TextStyle(fontSize: 22)),
+          Text(rank == null ? '—' : '#$rank', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: _pInk)),
+        ]),
+      ));
+    }
+    tiles.add(_circleTile(
+      label: 'Earnings & payouts',
+      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EarningsScreen(api: widget.api))).then((_) => _load()),
+      child: const Icon(Icons.payments_outlined, size: 30, color: kRoyal),
+    ));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+      child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, crossAxisAlignment: CrossAxisAlignment.start, children: tiles),
     );
   }
 
@@ -324,7 +348,7 @@ class _HomeTabState extends State<HomeTab> {
           decoration: BoxDecoration(
             color: on ? Colors.white : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
-            boxShadow: on ? const [BoxShadow(color: Color(0x2E4A1030), blurRadius: 4, offset: Offset(0, 1))] : null,
+            boxShadow: on ? const [BoxShadow(color: Color(0x2E1B1740), blurRadius: 4, offset: Offset(0, 1))] : null,
           ),
           alignment: Alignment.center,
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -361,6 +385,7 @@ class _HomeTabState extends State<HomeTab> {
             title: 'This week',
             sub: _wt == null ? '' : 'of ${goalH}h',
             subColor: _pGray,
+            onTap: _wt == null ? null : () => _showSheet(_tierCard()),
           ),
         ),
         const SizedBox(width: 8),
@@ -391,6 +416,7 @@ class _HomeTabState extends State<HomeTab> {
             title: 'Online today',
             sub: 'goal ${_hmCompact(oNeed)}',
             subColor: _pGoldDark,
+            onTap: (_ot == null || _ot!['enabled'] != true) ? null : () => _showSheet(_onlineGoalCard()),
           ),
         ),
       ]),
@@ -405,8 +431,12 @@ class _HomeTabState extends State<HomeTab> {
     required String title,
     required String sub,
     required Color subColor,
+    VoidCallback? onTap,
   }) {
-    return Container(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       decoration: BoxDecoration(color: _pCard, borderRadius: BorderRadius.circular(16)),
       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -422,6 +452,7 @@ class _HomeTabState extends State<HomeTab> {
         Text(tr(title), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _pInk)),
         Text(sub, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: subColor)),
       ]),
+      ),
     );
   }
 
@@ -429,7 +460,6 @@ class _HomeTabState extends State<HomeTab> {
   Widget build(BuildContext context) {
     final name = (_profile?['displayName'] as String?) ?? '';
     final kyc = _profile?['kyc'] as String?;
-    final scheme = Theme.of(context).colorScheme;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
       child: RefreshIndicator(
@@ -485,8 +515,6 @@ class _HomeTabState extends State<HomeTab> {
                 _trioRow(),
               ]),
             ),
-            if (_profile != null) _introCard(),
-            if (_offer?['enabled'] == true && kyc == 'approved') _offerCard(),
             if (kyc == 'approved' && !_contractSigned)
               SoftCard(
                 color: const Color(0xFFFFF3CD),
@@ -499,9 +527,6 @@ class _HomeTabState extends State<HomeTab> {
                 ),
               ),
             if (_needsBackground && kyc == 'approved') _backgroundCard(),
-            if (_ot != null && _ot!['enabled'] == true && kyc == 'approved') _onlineGoalCard(),
-            if (_wt != null && kyc == 'approved') _tierCard(),
-            if (_lb != null && kyc == 'approved') LeaderboardCard(api: widget.api, data: _lb!),
             if (kyc != null && kyc != 'approved')
               SoftCard(
                 color: const Color(0xFFFFF3CD),
@@ -513,15 +538,7 @@ class _HomeTabState extends State<HomeTab> {
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => KycScreen(api: widget.api))).then((_) => _load()),
                 ),
               ),
-            SoftCard(
-              child: ListTile(
-                leading: CircleAvatar(backgroundColor: scheme.primaryContainer, child: Icon(Icons.payments_outlined, color: scheme.primary)),
-                title: const TrText('Earnings & payouts', style: TextStyle(fontWeight: FontWeight.w700, color: kInk)),
-                subtitle: const TrText('Balance, call history, withdrawals'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EarningsScreen(api: widget.api))).then((_) => _load()),
-              ),
-            ),
+            _circleRow(kyc),
           ],
         ),
       ),
