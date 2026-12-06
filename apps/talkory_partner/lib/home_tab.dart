@@ -10,15 +10,15 @@ import 'leaderboard.dart';
 
 String _rs(num paise) => '₹${(paise / 100).toStringAsFixed(2)}';
 
-// Purple palette for the host home screen.
-const _pInk = Color(0xFF1B1740);
-const _pSoft = Color(0xFFF3EEFC);
-const _pCard = Color(0xFFF7F5FB);
-const _pTrack = Color(0xFFEDE5FB);
-const _pBorder = Color(0xFFE4DDF5);
-const _pGray = Color(0xFF5B5670);
+// Dark-purple palette for the host home screen.
+const _pInk = Color(0xFF1A1340);
+const _pSoft = Color(0xFFF5F1FC);
+const _pCard = Color(0xFFF5F1FC);
+const _pTrack = Color(0xFFE8E0F5);
+const _pBorder = Color(0xFFD4C8F0);
+const _pGray = Color(0xFF6B5DA0);
 const _pGoldDark = Color(0xFF8A6414);
-const _pBlue = Color(0xFF2563EB);
+const _pBlue = Color(0xFF4A3B8F);
 
 String _hmCompact(int sec) {
   final h = sec ~/ 3600, m = (sec % 3600) ~/ 60;
