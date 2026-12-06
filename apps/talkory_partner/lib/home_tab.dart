@@ -11,6 +11,21 @@ import 'leaderboard.dart';
 
 String _rs(num paise) => '₹${(paise / 100).toStringAsFixed(2)}';
 
+// Pink palette for the host home screen (kept here so the user app's purple theme is untouched).
+const _pInk = Color(0xFF4A1030);
+const _pSoft = Color(0xFFFDEEF5);
+const _pCard = Color(0xFFFDF2F7);
+const _pTrack = Color(0xFFFCE4EF);
+const _pBorder = Color(0xFFF6CFE0);
+const _pGray = Color(0xFF5B5670);
+const _pGoldDark = Color(0xFF8A6414);
+const _pBlue = Color(0xFF2563EB);
+
+String _hmCompact(int sec) {
+  final h = sec ~/ 3600, m = (sec % 3600) ~/ 60;
+  return h > 0 ? '${h}h${m.toString().padLeft(2, '0')}m' : '${m}m';
+}
+
 class HomeTab extends StatefulWidget {
   const HomeTab({super.key, required this.api, required this.onLogout});
   final Api api;
@@ -156,22 +171,6 @@ class _HomeTabState extends State<HomeTab> {
     }
   }
 
-  Widget _stat(String label, String value, IconData icon) => Expanded(
-        child: SoftCard(
-          margin: const EdgeInsets.fromLTRB(6, 6, 6, 6),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(icon, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(height: 10),
-              Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: kInk)),
-              const SizedBox(height: 2),
-              Text(tr(label), style: const TextStyle(fontSize: 12, color: Colors.black54)),
-            ]),
-          ),
-        ),
-      );
-
   /// Weekly Paradise level from call hours (Monday to Sunday).
   Widget _tierCard() {
     final w = _wt!;
@@ -314,6 +313,118 @@ class _HomeTabState extends State<HomeTab> {
     );
   }
 
+  Widget _statusSeg(String value, String label, Color dot) {
+    final on = _status == value;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _setStatus(value),
+        child: Container(
+          height: 44,
+          decoration: BoxDecoration(
+            color: on ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: on ? const [BoxShadow(color: Color(0x2E4A1030), blurRadius: 4, offset: Offset(0, 1))] : null,
+          ),
+          alignment: Alignment.center,
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Container(width: 9, height: 9, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+            const SizedBox(width: 8),
+            Text(tr(label), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: on ? _pInk : _pGray)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// This week's call hours (left), earned today and balance (middle), today's online time (right).
+  Widget _trioRow() {
+    final wSecs = (_wt?['seconds'] as num?)?.toInt() ?? 0;
+    var goalH = 1;
+    if (_wt != null) {
+      final next = _wt!['next'] as Map?;
+      final cur = _wt!['tier'] as Map;
+      goalH = ((next == null ? cur['minHours'] : next['minHours']) as num).toInt();
+      if (goalH <= 0) goalH = 1;
+    }
+    final oSecs = (_ot?['seconds'] as num?)?.toInt() ?? 0;
+    final oNeed = (_ot?['requiredSeconds'] as num?)?.toInt() ?? 14400;
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(
+          flex: 10,
+          child: _ringCard(
+            value: wSecs / (goalH * 3600),
+            color: _pBlue,
+            center: '${(wSecs / 3600).toStringAsFixed(1)}h',
+            centerSize: 12,
+            title: 'This week',
+            sub: _wt == null ? '' : 'of ${goalH}h',
+            subColor: _pGray,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 13,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: _pBorder)),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr('Earned today'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _pGray)),
+              const SizedBox(height: 2),
+              Text(_earn == null ? '—' : _rs(_earn!['today']), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _pInk)),
+              const SizedBox(height: 10),
+              Text(tr('Balance'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _pGray)),
+              const SizedBox(height: 2),
+              Text(_earn == null ? '—' : _rs(_earn!['balance']), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: _pInk)),
+            ]),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          flex: 10,
+          child: _ringCard(
+            value: oSecs / oNeed,
+            color: kGold,
+            center: _hmCompact(oSecs),
+            centerSize: 10,
+            title: 'Online today',
+            sub: 'goal ${_hmCompact(oNeed)}',
+            subColor: _pGoldDark,
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _ringCard({
+    required double value,
+    required Color color,
+    required String center,
+    required double centerSize,
+    required String title,
+    required String sub,
+    required Color subColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      decoration: BoxDecoration(color: _pCard, borderRadius: BorderRadius.circular(16)),
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        SizedBox(
+          width: 52,
+          height: 52,
+          child: CustomPaint(
+            painter: _RingPainter(value.clamp(0.0, 1.0).toDouble(), color),
+            child: Center(child: Text(center, style: TextStyle(fontSize: centerSize, fontWeight: FontWeight.w800, color: _pInk))),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(tr(title), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _pInk)),
+        Text(sub, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: subColor)),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final name = (_profile?['displayName'] as String?) ?? '';
@@ -327,60 +438,52 @@ class _HomeTabState extends State<HomeTab> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 16),
           children: [
-            // One slim bar instead of the tall gradient header, so the online switch is the first thing she sees.
+            // Header: photo, name and weekly level.
             Container(
               color: Colors.white,
-              padding: EdgeInsets.fromLTRB(14, MediaQuery.of(context).padding.top + 8, 14, 8),
+              padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 12, 20, 8),
               child: Row(children: [
-                const LogoBadge(size: 30),
-                const SizedBox(width: 10),
+                ProfileAvatar(baseUrl: widget.api.baseUrl, name: name, url: _profile?['avatarUrl'] as String?, radius: 23, ring: kGold),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(name.isEmpty ? 'Talkory Partner' : 'Hi, $name',
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: kInk, fontSize: 19, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(name.isEmpty ? 'Talkory Partner' : name,
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: _pInk, fontSize: 18, fontWeight: FontWeight.w800)),
+                    if (_wt != null && kyc == 'approved') ...[
+                      const SizedBox(height: 4),
+                      TierChip(tier: (_wt!['tier'] as Map)['key'] as String?, name: (_wt!['tier'] as Map)['name'] as String?, small: true),
+                    ],
+                  ]),
                 ),
-                ProfileAvatar(baseUrl: widget.api.baseUrl, name: name, url: _profile?['avatarUrl'] as String?, radius: 17, ring: kGold),
               ]),
             ),
             Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: SoftCard(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      Icon(_status == 'online' ? Icons.wifi_tethering : _status == 'busy' ? Icons.do_not_disturb_on_outlined : Icons.wifi_tethering_off,
-                          color: _status == 'online' ? Colors.green : _status == 'busy' ? Colors.orange : Colors.grey),
-                      const SizedBox(width: 10),
-                      Text(tr(_status == 'online' ? 'You are online' : _status == 'busy' ? 'You are busy' : 'You are offline'),
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: kInk)),
-                    ]),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<String>(
-                        showSelectedIcon: false,
-                        segments: const [
-                          ButtonSegment(value: 'online', label: TrText('Online')),
-                          ButtonSegment(value: 'busy', label: TrText('Busy')),
-                          ButtonSegment(value: 'offline', label: TrText('Offline')),
-                        ],
-                        selected: {_status},
-                        onSelectionChanged: (v) => _setStatus(v.first),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      tr(_status == 'online'
-                          ? 'Incoming calls will ring even if the app is closed'
-                          : _status == 'busy'
-                              ? 'Shown as Busy: users can see you but cannot call'
-                              : 'Go online to start receiving calls'),
-                      style: const TextStyle(color: Colors.black54, fontSize: 13),
-                    ),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(color: _pSoft, borderRadius: BorderRadius.circular(16)),
+                  child: Row(children: [
+                    _statusSeg('online', 'Online', Colors.green),
+                    const SizedBox(width: 4),
+                    _statusSeg('busy', 'Busy', const Color(0xFFD97706)),
+                    const SizedBox(width: 4),
+                    _statusSeg('offline', 'Offline', const Color(0xFF6B6785)),
                   ]),
                 ),
-              ),
+                const SizedBox(height: 8),
+                Text(
+                  tr(_status == 'online'
+                      ? 'Incoming calls will ring even if the app is closed'
+                      : _status == 'busy'
+                          ? 'Shown as Busy: users can see you but cannot call'
+                          : 'Go online to start receiving calls'),
+                  style: const TextStyle(color: _pGray, fontSize: 12, fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 12),
+                _trioRow(),
+              ]),
             ),
             if (_profile != null) _introCard(),
             if (_offer?['enabled'] == true && kyc == 'approved') _offerCard(),
@@ -410,13 +513,6 @@ class _HomeTabState extends State<HomeTab> {
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => KycScreen(api: widget.api))).then((_) => _load()),
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(children: [
-                _stat('Earned today', _earn == null ? '—' : _rs(_earn!['today']), Icons.trending_up),
-                _stat('Balance', _earn == null ? '—' : _rs(_earn!['balance']), Icons.account_balance_wallet_outlined),
-              ]),
-            ),
             SoftCard(
               child: ListTile(
                 leading: CircleAvatar(backgroundColor: scheme.primaryContainer, child: Icon(Icons.payments_outlined, color: scheme.primary)),
@@ -431,4 +527,22 @@ class _HomeTabState extends State<HomeTab> {
       ),
     );
   }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.value, this.color);
+  final double value;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 5.0;
+    final rect = (Offset.zero & size).deflate(stroke / 2);
+    canvas.drawArc(rect, 0, 6.283185307179586, false, Paint()..style = PaintingStyle.stroke..strokeWidth = stroke..color = _pTrack);
+    canvas.drawArc(rect, -1.5707963267948966, 6.283185307179586 * value, false,
+        Paint()..style = PaintingStyle.stroke..strokeWidth = stroke..strokeCap = StrokeCap.round..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter old) => old.value != value || old.color != color;
 }
