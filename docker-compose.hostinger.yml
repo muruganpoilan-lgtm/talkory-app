@@ -23,7 +23,7 @@ services:
       REDIS_URL: redis://redis:6379
       JWT_SECRET: "${JWT_SECRET:-}"            # leave unset: generated once and kept in a volume
       ADMIN_PHONE: "${ADMIN_PHONE:-}"          # your phone with country code: becomes your admin login
-      OTP_DEV_MODE: "${OTP_DEV_MODE:-true}"    # true = login codes appear in this container's logs. Set to false once Twilio works.
+      OTP_DEV_MODE: "${OTP_DEV_MODE:-false}"   # true = login codes only appear in this container's logs (testing only, never on the live server)
       TERMS_VERSION: "${TERMS_VERSION:-2026-10-03}"
       AGORA_APP_ID: "${AGORA_APP_ID:-}"
       AGORA_APP_CERT: "${AGORA_APP_CERT:-}"

@@ -206,7 +206,7 @@ router.get('/admin/:id/link', require('./owner').requireOwner, async (req, res) 
 router.get('/:file', async (req, res) => {
   const id = String(req.params.file).replace(/\.pdf$/, '');
   try {
-    const t = jwt.verify(String(req.query.t || ''), process.env.JWT_SECRET);
+    const t = jwt.verify(String(req.query.t || ''), process.env.JWT_SECRET, { algorithms: ['HS256'] });
     if (t.inv !== id || !ID_RE.test(id)) throw new Error('bad');
   } catch { return res.status(403).send('This link has expired. Open the invoice again from the app.'); }
   const row = (await pool.query('SELECT invoice_no, pdf FROM payout_invoices WHERE payout_id=$1 UNION ALL SELECT invoice_no, pdf FROM topup_invoices WHERE order_id=$1', [id])).rows[0];

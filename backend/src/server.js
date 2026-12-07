@@ -13,6 +13,20 @@ const bootstrap = require('./bootstrap');
 
 const app = express();
 app.set('trust proxy', 1); // behind Caddy: use the real client IP
+app.disable('x-powered-by'); // don't tell visitors which server software runs here
+// Security headers on every answer: no sniffing file types, no showing the API or admin panel inside other sites' frames,
+// https only, and no location for pages served from here (the apps are not affected).
+app.use((req, res, next) => {
+  res.set({
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Content-Security-Policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+    'Permissions-Policy': 'camera=(self), microphone=(self), geolocation=()', // the admin panel's video calls use camera and mic
+  });
+  next();
+});
 
 // Must come BEFORE express.json() and the rate limiter: webhook signature is computed over the raw body
 app.post('/webhooks/razorpay', express.raw({ type: 'application/json' }), wallet.webhook);
@@ -25,7 +39,7 @@ const limit = (windowMs, max, keyGenerator) => rateLimit({ windowMs, limit: max,
 // The token is verified first: a made-up one is counted by address like any stranger.
 const caller = (req) => {
   try {
-    return `acc:${jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), process.env.JWT_SECRET).id}`;
+    return `acc:${jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), process.env.JWT_SECRET, { algorithms: ['HS256'] }).id}`;
   } catch {
     return req.ip;
   }

@@ -432,7 +432,8 @@ async function loadCounts(){await Promise.all(Object.entries(COUNT_SRC).filter((
 async function downloadPhones(t){
   try{const rows=await api(TABS[t].url);
     const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-    const csv=['Name,Phone,Joined,Status',...rows.map(r=>[q(r.display_name),q('="'+r.phone+'"'),q(new Date(r.created_at).toISOString().slice(0,10)),q(r.is_blocked?'Blocked':'Active')].join(','))].join('\r\n');
+    const txt=v=>{const s=String(v??'');return /^[=+\-@\t\r]/.test(s)?"'"+s:s}; // a name starting with = + - @ would run as an Excel formula
+    const csv=['Name,Phone,Joined,Status',...rows.map(r=>[q(txt(r.display_name)),q('="'+r.phone+'"'),q(new Date(r.created_at).toISOString().slice(0,10)),q(r.is_blocked?'Blocked':'Active')].join(','))].join('\r\n');
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));
     a.download=(t==='hostphones'?'talkory-host-phones-':'talkory-user-phones-')+new Date().toISOString().slice(0,10)+'.csv';a.click();
   }catch(e){alert(e.message)}}

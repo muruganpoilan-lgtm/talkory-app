@@ -12,7 +12,7 @@ pool.on('error', (e) => console.error('[db] idle connection error (will reconnec
 redis.on('error', (e) => console.error('[redis] connection error:', e.message));
 
 const signToken = (acc) =>
-  jwt.sign({ id: acc.id, role: acc.role }, process.env.JWT_SECRET, { expiresIn: '30d' });
+  jwt.sign({ id: acc.id, role: acc.role }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '30d' });
 
 // Writes accounts.last_active_at at most once an hour per host; never slows or fails a request
 function touchActive(id) {
@@ -25,7 +25,9 @@ function requireAuth(roles) {
   return async (req, res, next) => {
     let auth;
     try {
-      auth = jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), process.env.JWT_SECRET);
+      auth = jwt.verify((req.headers.authorization || '').replace('Bearer ', ''), process.env.JWT_SECRET, { algorithms: ['HS256'] });
+      // Other signed links (invoice PDFs) share the key but are not logins.
+      if (!auth || !auth.id || !auth.role) throw new Error('not a login');
     } catch {
       return res.status(401).json({ error: 'unauthorized' });
     }

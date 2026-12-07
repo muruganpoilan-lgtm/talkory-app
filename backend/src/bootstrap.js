@@ -25,6 +25,7 @@ function ensureJwtSecret() {
 
 async function bootstrap() {
   ensureJwtSecret();
+  if (process.env.JWT_SECRET.length < 32) console.warn('[bootstrap] WARNING: JWT_SECRET is shorter than 32 characters. Anyone who guesses it can log in as anyone. Use a long random one.');
   const client = await pool.connect();
   try {
     await client.query('SELECT pg_advisory_lock(727274)'); // two API containers starting together must not both create tables
