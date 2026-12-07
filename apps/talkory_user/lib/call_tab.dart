@@ -371,27 +371,27 @@ class HostCard extends StatelessWidget {
     // Star rating out of 5 on a small tag over the bottom of the photo ring. New hosts show "New".
     final rated = p.ratingCount > 0;
     final ratingTag = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
         color: rated ? const Color(0xFF3BA55C) : kRoyal,
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: Colors.white, width: 1.5),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (rated) const Icon(Icons.star_rounded, size: 11, color: Colors.white),
+        if (rated) const Icon(Icons.star_rounded, size: 13, color: Colors.white),
         Text(rated ? p.rating.toStringAsFixed(1) : 'New',
             semanticsLabel: rated ? 'Rated ${p.rating.toStringAsFixed(1)} out of 5 by ${p.ratingCount} people' : 'New host',
-            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
       ]),
     );
     // Photo with the status ring (green online, orange busy, grey offline) and the rating tag.
     final photo = Stack(clipBehavior: Clip.none, alignment: Alignment.bottomCenter, children: [
       Container(
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: stColor, width: 2.5)),
-        child: ProfileAvatar(baseUrl: baseUrl, name: p.name, url: p.avatarUrl, radius: 24),
+        padding: const EdgeInsets.all(3),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: stColor, width: 3)),
+        child: ProfileAvatar(baseUrl: baseUrl, name: p.name, url: p.avatarUrl, radius: 38),
       ),
-      Positioned(bottom: -7, child: ratingTag),
+      Positioned(bottom: -8, child: ratingTag),
     ]);
     // Small gold pill: coin, "30/min", phone. Busy hosts get "Book next" instead.
     final callButton = p.status == 'busy' && api != null
@@ -402,45 +402,45 @@ class HostCard extends StatelessWidget {
               foregroundColor: kRoyalDeep,
               disabledBackgroundColor: const Color(0xFFE6E2EE),
               shape: const StadiumBorder(),
-              minimumSize: const Size(0, 30),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity: VisualDensity.compact,
             ),
             onPressed: canCall ? onCall : null,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.monetization_on, size: 15),
-              const SizedBox(width: 3),
-              Text('${formatCoins(p.ratePerMin)}/min', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+              const Icon(Icons.monetization_on, size: 18),
               const SizedBox(width: 4),
-              const Icon(Icons.call, size: 14),
+              Text('${formatCoins(p.ratePerMin)}/min', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+              const SizedBox(width: 5),
+              const Icon(Icons.call, size: 17),
             ]),
           );
     return Container(
-      margin: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-      padding: const EdgeInsets.fromLTRB(10, 8, 8, 10),
+      margin: const EdgeInsets.fromLTRB(10, 5, 10, 5),
+      padding: const EdgeInsets.fromLTRB(12, 14, 10, 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFECE9F3)),
       ),
       child: Row(children: [
         photo,
-        const SizedBox(width: 10),
+        const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
-              Flexible(child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kInk))),
-              if (p.verified) const Padding(padding: EdgeInsets.only(left: 3), child: Icon(Icons.verified, size: 15, color: Colors.blue)),
+              Flexible(child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: kInk))),
+              if (p.verified) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.verified, size: 18, color: Colors.blue)),
             ]),
             Text(
               [if (p.tagline.isNotEmpty) p.tagline, p.languages.join(', ')].join(' · '),
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              style: TextStyle(fontSize: 13.5, height: 1.3, color: Colors.grey.shade700),
             ),
             if (p.introUrl != null)
-              Padding(padding: const EdgeInsets.only(top: 4), child: IntroButton(baseUrl: baseUrl, url: p.introUrl!, compact: true)),
+              Padding(padding: const EdgeInsets.only(top: 6), child: IntroButton(baseUrl: baseUrl, url: p.introUrl!, compact: true)),
           ]),
         ),
         const SizedBox(width: 6),
@@ -449,11 +449,11 @@ class HostCard extends StatelessWidget {
             InkWell(
               onTap: onChat,
               customBorder: const CircleBorder(),
-              child: const Padding(padding: EdgeInsets.all(4), child: Icon(Icons.chat_bubble_outline, size: 19, color: kRoyal, semanticLabel: 'Chat')),
+              child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.chat_bubble_outline, size: 24, color: kRoyal, semanticLabel: 'Chat')),
             ),
             if (api != null) FavouriteHeart(api: api!, p: p),
           ]),
-          const SizedBox(height: 4),
+          const SizedBox(height: 10),
           callButton,
         ]),
       ]),
@@ -499,8 +499,8 @@ class _FavouriteHeartState extends State<FavouriteHeart> {
       onTap: _toggle,
       customBorder: const CircleBorder(),
       child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Icon(on ? Icons.favorite : Icons.favorite_border, size: 19, color: on ? const Color(0xFFE53970) : Colors.grey.shade500,
+        padding: const EdgeInsets.all(6),
+        child: Icon(on ? Icons.favorite : Icons.favorite_border, size: 24, color: on ? const Color(0xFFE53970) : Colors.grey.shade500,
             semanticLabel: on ? 'Remove from favourites' : 'Add to favourites'),
       ),
     );
@@ -549,16 +549,16 @@ class _BookSlotButtonState extends State<BookSlotButton> {
         backgroundColor: pos == null ? Colors.orange.shade300 : const Color(0xFFEDE7FA),
         foregroundColor: pos == null ? kInk : kRoyal,
         shape: const StadiumBorder(),
-        minimumSize: const Size(0, 30),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
       ),
       onPressed: _busy ? null : _tap,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(pos == null ? Icons.event_available : Icons.hourglass_top, size: 14),
+        Icon(pos == null ? Icons.event_available : Icons.hourglass_top, size: 17),
         const SizedBox(width: 4),
-        Text(pos == null ? 'Book next' : 'In line #$pos', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+        Text(pos == null ? 'Book next' : 'In line #$pos', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
       ]),
     );
   }
