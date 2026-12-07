@@ -92,6 +92,16 @@ async function notifyGift(accountId, fromName, giftLabel) {
   })));
 }
 
+// A host tapped "Ping" in a chat: tell that one user she is online ("Hita is online. Call now!").
+async function notifyPing(accountId, hostFirst, hostId) {
+  if (!enabled) return;
+  await Promise.all((await devicesOf(accountId)).map((d) => sendFcm(d, {
+    notification: { title: `${hostFirst} is online. Call now!`, body: 'Tap to open Talkory and call her.' },
+    data: { type: 'host_ping', hostId: String(hostId) },
+    android: { priority: 'high', ttl: 30 * 60 * 1000 }, // stale after 30 minutes: she may be offline by then
+  })));
+}
+
 // The Talkory team is video calling this person from the admin panel. A plain notification; tapping it opens the app, which then rings.
 async function notifyAdminVideoCall(accountId) {
   if (!enabled) return;
@@ -227,4 +237,4 @@ async function notifyHostsPeak(hostIds, usersOnline) {
   }, 'peak-hours');
 }
 
-module.exports = { notifyHostNote, notifyHostsPeak, notifySlotReady, notifyIncomingCall, notifyCallCancelled, notifyMessage, notifyGift, notifyHostOnline, notifyBestFriendsOnline, notifyAdminVideoCall, notifyMeeting };
+module.exports = { notifyHostNote, notifyHostsPeak, notifySlotReady, notifyIncomingCall, notifyCallCancelled, notifyMessage, notifyGift, notifyHostOnline, notifyBestFriendsOnline, notifyAdminVideoCall, notifyMeeting, notifyPing };

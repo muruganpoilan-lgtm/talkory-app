@@ -418,6 +418,9 @@ class Api {
   Future<Map<String, dynamic>> sendMessage(String otherId, String body) async =>
       Map<String, dynamic>.from(await _send('POST', '/chat/$otherId', {'body': body}));
 
+  /// Hosts only: "<name> is online. Call now!" in the chat and on the user's phone. Free; limited per user and per day.
+  Future<Map<String, dynamic>> pingUser(String otherId) async => Map<String, dynamic>.from(await _send('POST', '/chat/$otherId/ping', {}));
+
   // Voice message: M4A (AAC) recording as base64, up to 30 seconds. Same price as a text message.
   Future<Map<String, dynamic>> sendVoice(String otherId, String audioBase64, int seconds) async =>
       Map<String, dynamic>.from(await _send('POST', '/chat/$otherId/voice', {'audioBase64': audioBase64, 'seconds': seconds}));

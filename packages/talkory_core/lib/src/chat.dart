@@ -302,7 +302,7 @@ class _ChatScreenState extends State<ChatScreen> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   Timer? _timer;
-  bool _sending = false, _loaded = false;
+  bool _sending = false, _loaded = false, _pinging = false;
   int? _balance; // paise, users only
   bool _bestFriend = false;
   int _minutes = 0; // minutes of calls together, for the Best Friend banner
@@ -508,6 +508,25 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  // Hosts: tell this user "<name> is online. Call now!" (in the chat and as a phone notification)
+  Future<void> _ping() async {
+    if (_pinging) return;
+    setState(() => _pinging = true);
+    try {
+      final m = await widget.api.pingUser(widget.otherId);
+      if (!mounted) return;
+      setState(() { if (!_msgs.any((x) => x['id'] == m['id'])) _msgs.add(m); });
+      _toBottom();
+      _toast('Ping sent. ${widget.otherName} will see that you are online.');
+    } on ApiException catch (e) {
+      _toast(e.message);
+    } catch (_) {
+      _toast('Network error. Try again.');
+    } finally {
+      if (mounted) setState(() => _pinging = false);
+    }
+  }
+
   Future<void> _report() async {
     final c = TextEditingController();
     final reason = await showDialog<String>(
@@ -578,6 +597,12 @@ class _ChatScreenState extends State<ChatScreen> {
                 icon: const Icon(Icons.call, size: 18),
                 label: Text(_status == 'busy' ? 'Busy' : 'Call Now'),
               ),
+            ),
+          if (!widget.isUser)
+            IconButton(
+              tooltip: 'Ping: tell them you are online',
+              onPressed: _pinging ? null : _ping,
+              icon: const Icon(Icons.notifications_active_outlined),
             ),
           if (!widget.isUser)
             Padding(

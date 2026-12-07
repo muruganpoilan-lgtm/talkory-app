@@ -215,6 +215,47 @@ router.post('/:otherId/voice', requireAuth(['user', 'partner']), sendLimit, expr
   }
 });
 
+// "Ping": a host who is Online taps the bell in a chat, and the user gets "<name> is online. Call now!" in the
+// chat (kind 'host_online', shown as a notice with a call button) and as a phone notification. Free for both.
+// Only to users who have messaged her, at most once every CHAT_PING_GAP_MINUTES per user and CHAT_PING_DAILY_LIMIT a day.
+const PING_GAP_MIN = Number(process.env.CHAT_PING_GAP_MINUTES || 15);
+const PING_DAILY = Number(process.env.CHAT_PING_DAILY_LIMIT || 50);
+
+router.post('/:otherId/ping', requireAuth(['partner']), sendLimit, async (req, res) => {
+  const userId = req.params.otherId;
+  const hostId = req.auth.id;
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) return res.status(404).json({ error: 'Not found' });
+  const target = (await pool.query('SELECT id, role, is_blocked FROM accounts WHERE id=$1', [userId])).rows[0];
+  if (!target || target.role !== 'user' || target.is_blocked) return res.status(404).json({ error: 'Not found' });
+  if (await isBlocked(hostId, userId)) return res.status(403).json({ error: 'You cannot message this person' });
+  const started = await pool.query('SELECT 1 FROM messages WHERE user_id=$1 AND partner_id=$2 AND sender_id=$1 LIMIT 1', [userId, hostId]);
+  if (!started.rowCount) return res.status(403).json({ error: 'You can ping a user once they have messaged you' });
+
+  const me = (await pool.query(
+    `SELECT a.display_name, p.is_online, p.manual_busy FROM accounts a JOIN partner_profiles p ON p.account_id=a.id WHERE a.id=$1`, [hostId])).rows[0];
+  if (!me || (await hostStatus({ id: hostId, ...me })) !== 'online') return res.status(400).json({ error: 'Go Online first, then ping.' });
+
+  const gapKey = `chatping:${hostId}:${userId}`;
+  if (!(await redis.set(gapKey, '1', 'EX', PING_GAP_MIN * 60, 'NX'))) {
+    const left = Math.max(1, Math.ceil((await redis.ttl(gapKey)) / 60));
+    return res.status(429).json({ error: `You can ping this user again in ${left} min` });
+  }
+  const dayKey = `chatping:day:${hostId}:${new Date().toISOString().slice(0, 10)}`;
+  const today = await redis.incr(dayKey);
+  await redis.expire(dayKey, 26 * 3600);
+  if (today > PING_DAILY) {
+    await redis.del(gapKey);
+    return res.status(429).json({ error: `You have used all ${PING_DAILY} pings for today` });
+  }
+
+  const first = String(me.display_name || 'Your friend').split(/\s+/)[0].slice(0, 30);
+  const msg = (await pool.query(
+    `INSERT INTO messages (user_id, partner_id, sender_id, body, kind) VALUES ($1,$2,$3,$4,'host_online')
+     RETURNING id, body, created_at, kind`, [userId, hostId, hostId, `${first} is online. Call now!`])).rows[0];
+  push.notifyPing(userId, first, hostId).catch(() => {});
+  res.json({ id: Number(msg.id), body: msg.body, created_at: msg.created_at, kind: msg.kind, mine: true, tick: 'sent', pingsLeftToday: Math.max(0, PING_DAILY - today) });
+});
+
 // Checks who the message is for, takes the coins and saves it. Returns true if it was sent.
 async function deliver(req, res, { body, kind = null, audioFile = null, audioSecs = null }) {
   const { userId, partnerId } = sides(req, req.params.otherId);
