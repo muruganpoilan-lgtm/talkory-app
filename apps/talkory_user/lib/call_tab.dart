@@ -387,17 +387,11 @@ class HostCard extends StatelessWidget {
     // Photo with the status ring (green online, orange busy, grey offline) and the rating tag.
     final photo = Stack(clipBehavior: Clip.none, alignment: Alignment.bottomCenter, children: [
       Container(
-<<<<<<< ours
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: stColor, width: 3)),
-        child: ProfileAvatar(baseUrl: baseUrl, name: p.name, url: p.avatarUrl, radius: 38),
-=======
         padding: const EdgeInsets.all(2.5),
         decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, border: Border.all(color: stColor, width: 2.5)),
         child: ProfileAvatar(baseUrl: baseUrl, name: p.name, url: p.avatarUrl, radius: 31),
->>>>>>> theirs
       ),
-      Positioned(bottom: -8, child: ratingTag),
+      Positioned(bottom: -7, child: ratingTag),
     ]);
     // Small gold pill: coin, "30/min", phone. Busy hosts get "Book next" instead.
     final callButton = p.status == 'busy' && api != null
@@ -408,40 +402,23 @@ class HostCard extends StatelessWidget {
               foregroundColor: kRoyalDeep,
               disabledBackgroundColor: const Color(0xFFE6E2EE),
               shape: const StadiumBorder(),
-<<<<<<< ours
-              minimumSize: const Size(0, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-=======
               minimumSize: const Size(0, 35),
               padding: const EdgeInsets.symmetric(horizontal: 12),
->>>>>>> theirs
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity: VisualDensity.compact,
             ),
             onPressed: canCall ? onCall : null,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-<<<<<<< ours
-              const Icon(Icons.monetization_on, size: 18),
-              const SizedBox(width: 4),
-              Text('${formatCoins(p.ratePerMin)}/min', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-              const SizedBox(width: 5),
-              const Icon(Icons.call, size: 17),
-=======
               const Icon(Icons.monetization_on, size: 16),
               const SizedBox(width: 4),
               Text('${formatCoins(p.ratePerMin)}/min', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
               const SizedBox(width: 4),
               const Icon(Icons.call, size: 15),
->>>>>>> theirs
             ]),
           );
     return Container(
       margin: const EdgeInsets.fromLTRB(10, 5, 10, 5),
-<<<<<<< ours
-      padding: const EdgeInsets.fromLTRB(12, 14, 10, 16),
-=======
       padding: const EdgeInsets.fromLTRB(12, 11, 10, 13),
->>>>>>> theirs
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -449,31 +426,18 @@ class HostCard extends StatelessWidget {
       ),
       child: Row(children: [
         photo,
-<<<<<<< ours
-        const SizedBox(width: 14),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              Flexible(child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: kInk))),
-              if (p.verified) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.verified, size: 18, color: Colors.blue)),
-=======
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
               Flexible(child: Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: kInk))),
               if (p.verified) const Padding(padding: EdgeInsets.only(left: 4), child: Icon(Icons.verified, size: 16, color: Colors.blue)),
->>>>>>> theirs
             ]),
             Text(
               [if (p.tagline.isNotEmpty) p.tagline, p.languages.join(', ')].join(' · '),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-<<<<<<< ours
-              style: TextStyle(fontSize: 13.5, height: 1.3, color: Colors.grey.shade700),
-=======
               style: TextStyle(fontSize: 13, height: 1.3, color: Colors.grey.shade700),
->>>>>>> theirs
             ),
             if (p.introUrl != null)
               Padding(padding: const EdgeInsets.only(top: 6), child: IntroButton(baseUrl: baseUrl, url: p.introUrl!, compact: true)),
@@ -485,19 +449,11 @@ class HostCard extends StatelessWidget {
             InkWell(
               onTap: onChat,
               customBorder: const CircleBorder(),
-<<<<<<< ours
-              child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.chat_bubble_outline, size: 24, color: kRoyal, semanticLabel: 'Chat')),
-            ),
-            if (api != null) FavouriteHeart(api: api!, p: p),
-          ]),
-          const SizedBox(height: 10),
-=======
               child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.chat_bubble_outline, size: 22, color: kRoyal, semanticLabel: 'Chat')),
             ),
             if (api != null) FavouriteHeart(api: api!, p: p),
           ]),
           const SizedBox(height: 6),
->>>>>>> theirs
           callButton,
         ]),
       ]),
@@ -544,11 +500,7 @@ class _FavouriteHeartState extends State<FavouriteHeart> {
       customBorder: const CircleBorder(),
       child: Padding(
         padding: const EdgeInsets.all(6),
-<<<<<<< ours
-        child: Icon(on ? Icons.favorite : Icons.favorite_border, size: 24, color: on ? const Color(0xFFE53970) : Colors.grey.shade500,
-=======
         child: Icon(on ? Icons.favorite : Icons.favorite_border, size: 22, color: on ? const Color(0xFFE53970) : Colors.grey.shade500,
->>>>>>> theirs
             semanticLabel: on ? 'Remove from favourites' : 'Add to favourites'),
       ),
     );
@@ -597,26 +549,16 @@ class _BookSlotButtonState extends State<BookSlotButton> {
         backgroundColor: pos == null ? Colors.orange.shade300 : const Color(0xFFEDE7FA),
         foregroundColor: pos == null ? kInk : kRoyal,
         shape: const StadiumBorder(),
-<<<<<<< ours
-        minimumSize: const Size(0, 40),
-=======
         minimumSize: const Size(0, 35),
->>>>>>> theirs
         padding: const EdgeInsets.symmetric(horizontal: 14),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         visualDensity: VisualDensity.compact,
       ),
       onPressed: _busy ? null : _tap,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-<<<<<<< ours
-        Icon(pos == null ? Icons.event_available : Icons.hourglass_top, size: 17),
-        const SizedBox(width: 4),
-        Text(pos == null ? 'Book next' : 'In line #$pos', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-=======
         Icon(pos == null ? Icons.event_available : Icons.hourglass_top, size: 15),
         const SizedBox(width: 4),
         Text(pos == null ? 'Book next' : 'In line #$pos', maxLines: 1, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
->>>>>>> theirs
       ]),
     );
   }
