@@ -1,7 +1,7 @@
 name: Build Android apps
 
 # GitHub > Actions > "Build Android apps" > Run workflow. About 10-15 minutes.
-# Result: download the "talkory-apks" artifact from the run page. It contains Talkory.apk, "Talkory Partner.apk" and "Talkory Admin.apk".
+# Result: download the "talkory-apks" artifact from the run page. It contains Talkory.apk, "Talkory Partner.apk" and "Talkory Admin.apk" (64-bit phones), each also as a "32-bit" APK for older phones.
 on:
   workflow_dispatch:
     inputs:
@@ -69,6 +69,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: talkory-apks
+          retention-days: 3
           path: |
             dist/*.apk
             dist/*.aab

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the three Talkory apps (user, partner, admin) (installable APK + Play Store bundle). Run from anywhere; needs the Flutter SDK + Android SDK.
-# Set APK_ONLY=1 to skip the Play Store bundle. Output: dist/Talkory.apk and "dist/Talkory Partner.apk".
+# Set APK_ONLY=1 to skip the Play Store bundle. Output: dist/Talkory.apk and "dist/Talkory Partner.apk" (64-bit phones),
+# plus "dist/Talkory 32-bit.apk" and "dist/Talkory Partner 32-bit.apk" for older phones.
 # Usage:  API_URL=https://api.yourdomain.com [SENTRY_DSN=...] [ORG=com.yourcompany] bash scripts/build-apps.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -135,9 +136,13 @@ build_app() { # project_name label "PERMISSIONS" "ios modes" needs_firebase(yes|
     --dart-define=FIREBASE_SENDER_ID="${FIREBASE_SENDER_ID:-}" --dart-define=FIREBASE_PROJECT_ID="${FIREBASE_PROJECT_ID:-}")
   # Google Play needs a higher version number on every upload; the workflow passes the run number.
   if [[ -n "${BUILD_NUMBER:-}" ]]; then defs+=(--build-number="$BUILD_NUMBER"); fi
-  (cd "$dir" && flutter pub get && flutter build apk --release "${defs[@]}" && { [[ -n "${APK_ONLY:-}" ]] || flutter build appbundle --release "${defs[@]}"; })
+  (cd "$dir" && flutter pub get && flutter build apk --release --split-per-abi "${defs[@]}" && { [[ -n "${APK_ONLY:-}" ]] || flutter build appbundle --release "${defs[@]}"; })
   mkdir -p dist
-  cp "$dir/build/app/outputs/flutter-apk/app-release.apk" "dist/$label.apk"
+  # One APK per phone type instead of one big file for all phones (about a quarter of the size).
+  # "$label.apk" is for almost every phone made since about 2017 (64-bit); "$label 32-bit.apk" is for older phones.
+  # Each split APK has a higher version code than the old all-in-one APK, so it installs over it.
+  cp "$dir/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" "dist/$label.apk"
+  cp "$dir/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk" "dist/$label 32-bit.apk"
   [[ -f "$dir/build/app/outputs/bundle/release/app-release.aab" ]] && cp "$dir/build/app/outputs/bundle/release/app-release.aab" "dist/$label.aab" || true
 }
 
